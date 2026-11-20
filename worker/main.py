@@ -18,6 +18,12 @@ job_completed = pubsub.Topic[JobCompleted]("job-completed")
 job_submitted = pubsub.Topic.named("job-submitted")
 job_attempts = metrics.Counter("job_attempts")
 job_retries = metrics.Counter("job_retries")
+analysis_word_count = metrics.Histogram(
+    "analysis_word_count",
+    unit="{word}",
+    description="Words per completed text analysis.",
+    buckets=[0, 10, 25, 50, 100, 250, 500, 1000],
+)
 
 
 async def process_job(message: pubsub.Message[dict]):
@@ -45,6 +51,7 @@ async def process_job(message: pubsub.Message[dict]):
                 job_retries.increment()
                 logs.warning("retrying job", job_id=job_id, attempt=job["attempts"], message_id=message.id)
                 raise RuntimeError("retry-once first delivery")
+            completed = False
             async with jobs.begin() as tx:
                 job = await tx.query("SELECT * FROM jobs WHERE id = $1 FOR UPDATE", job_id).one()
                 if job["status"] != "completed":
@@ -60,6 +67,9 @@ async def process_job(message: pubsub.Message[dict]):
                         """UPDATE jobs SET status = 'completed', word_count = count_words(input_text)
                         WHERE id = $1 RETURNING *""", job_id,
                     ).one()
+                    completed = True
+            if completed:
+                analysis_word_count.record(job["word_count"])
         # Redelivered jobs republish until the API confirms completion.
         if not job["completion_confirmed"]:
             await job_completed.publish({
