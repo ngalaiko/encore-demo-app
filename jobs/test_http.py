@@ -12,7 +12,7 @@ import main
 from main import app
 
 
-def request(path, method="GET", body=b""):
+def request(path, method="GET", body=b"", *, raw_response=False):
     messages = []
 
     async def receive():
@@ -29,7 +29,27 @@ def request(path, method="GET", body=b""):
     }, receive, send))
     start, *chunks = messages
     raw = b"".join(chunk.get("body", b"") for chunk in chunks)
-    return start["status"], dict(start["headers"]), json.loads(raw) if raw else None
+    value = raw if raw_response else json.loads(raw) if raw else None
+    return start["status"], dict(start["headers"]), value
+
+
+@pytest.mark.parametrize("probe", ["fields", "whole"])
+def test_redaction_probe_response_is_unchanged(probe):
+    status, _, body = request(f"/internal/redaction/{probe}", "POST", b'{"text":"synthetic-request"}')
+    assert status == 200
+    assert body == {"items": [
+        {"label": "one", "token": "synthetic-response-one"},
+        {"label": "two", "token": "synthetic-response-two"},
+    ]}
+
+
+def test_redaction_probe_malformed_response_is_sent_as_is():
+    status, headers, body = request("/internal/redaction/malformed", "POST", raw_response=True)
+    assert status == 200
+    assert headers[b"content-type"] == b"application/json"
+    assert b"synthetic-response-two" in body
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(body)
 
 
 def test_health():

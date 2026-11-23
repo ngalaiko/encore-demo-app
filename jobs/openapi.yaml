@@ -81,7 +81,49 @@ paths:
                 properties:
                   republished: { type: integer, minimum: 0, maximum: 16 }
         '500': { description: Reconciliation failed }
+  /internal/redaction/fields:
+    post:
+      operationId: probeRedactedResponseFields
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitJob' }
+      responses:
+        '200': { $ref: '#/components/responses/RedactionFixture' }
+  /internal/redaction/whole:
+    post:
+      operationId: probeSensitiveEndpoint
+      x-encore: { sensitive: true }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitJob' }
+      responses:
+        '200': { $ref: '#/components/responses/RedactionFixture' }
+  /internal/redaction/malformed:
+    post:
+      operationId: probeWithheldResponse
+      description: Returns deliberately incomplete JSON to exercise telemetry withholding.
+      responses:
+        '200': { $ref: '#/components/responses/RedactionFixture' }
 components:
+  responses:
+    RedactionFixture:
+      description: Fixed synthetic redaction fixture
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    label: { type: string }
+                    token:
+                      type: string
+                      x-encore: { sensitive: true }
   schemas:
     Identity:
       type: object

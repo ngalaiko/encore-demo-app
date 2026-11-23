@@ -22,6 +22,16 @@ Use a short, unique synthetic text with a known word count greater than one, so 
 
 The synthetic value must not appear in the correlated exported telemetry. Redaction applies to declared capture locations, not arbitrary headers, URLs, app logs, exception text, or span attributes. Do not put private text there. The demo intentionally retains original text in PostgreSQL and passes it to subscribers; redaction must not change those data paths. The existing [e2e check](../tests/e2e.py) verifies behavior, not telemetry.
 
+## Private HTTP probes
+
+Call these `jobs` operations through Encore Cloud's authenticated API Explorer in **staging**. Use `POST` with `Content-Type: application/json` and `{"text":"synthetic-request"}`. Supply only synthetic data. The routes are not in the public gateway and do not use storage or Pub/Sub.
+
+| Path | Client response | Sampled telemetry |
+| --- | --- | --- |
+| `/internal/redaction/fields` | 200; both original tokens and labels | Request `text` is `[REDACTED]`; both response `items[*].token` values are `[REDACTED]`; labels remain `one` and `two`. |
+| `/internal/redaction/whole` | 200; same fixture | No request or response payload events and no HTTP headers or raw query recorded. Verify the span exists before treating absent events as a pass. |
+| `/internal/redaction/malformed` | 200; incomplete JSON containing both original tokens | Response event has `encore.payload.withheld` and no body; neither token appears in telemetry. |
+
 ## Staging result — blocked
 
 [Deploy `22t9phkb0mgfb4dd1650`](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22t9phkb0mgfb4dd1650) succeeded at `cb0d4804`, but `GET /healthz` on the platform-reported staging route returned an HTML 404 instead of 204. The Cloud API caller also got 404. One synthetic `POST /jobs` returned 403 with no trace ID or job ID. HTTP and Pub/Sub redaction are both unverified. Restore staging ingress before rerunning. No production requests were sent.

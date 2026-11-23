@@ -172,6 +172,19 @@ async def handle(scope, receive):
     return 404, {"error": "not found"}
 
 
+REDACTION_FIXTURE = b'{"items":[{"label":"one","token":"synthetic-response-one"},{"label":"two","token":"synthetic-response-two"}]}'
+
+
+def redaction_fixture(method: str, path: str) -> bytes | None:
+    if method != "POST":
+        return None
+    if path in ("/internal/redaction/fields", "/internal/redaction/whole"):
+        return REDACTION_FIXTURE
+    if path == "/internal/redaction/malformed":
+        return REDACTION_FIXTURE[:-1]
+    return None
+
+
 async def app(scope, receive, send):
     if scope["type"] == "lifespan":
         while True:
@@ -183,12 +196,16 @@ async def app(scope, receive, send):
                 return
     if scope["type"] != "http":
         return
-    try:
-        status, value = await handle(scope, receive)
-    except Exception:
-        logs.exception("request failed")
-        status, value = 500, {"error": "internal error"}
-    body = b"" if value is None else json.dumps(value).encode("utf-8")
+    probe = redaction_fixture(scope["method"], scope["path"])
+    if probe is not None:
+        status, body = 200, probe
+    else:
+        try:
+            status, value = await handle(scope, receive)
+        except Exception:
+            logs.exception("request failed")
+            status, value = 500, {"error": "internal error"}
+        body = b"" if value is None else json.dumps(value).encode("utf-8")
     await send({
         "type": "http.response.start", "status": status,
         "headers": [(b"content-type", b"application/json"), (b"x-content-type-options", b"nosniff")],
