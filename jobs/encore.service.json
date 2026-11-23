@@ -2,5 +2,8 @@
   "name": "jobs",
   "lang": "python",
   "build": { "docker": { "base_image": "python:3.14-slim-trixie" } },
-  "api": { "specs": [{ "type": "openapi", "spec": "openapi.yaml" }] }
+  "api": { "specs": [
+    { "type": "openapi", "spec": "openapi.yaml" },
+    { "type": "grpc", "protos": "proto" }
+  ] }
 }

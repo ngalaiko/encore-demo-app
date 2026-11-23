@@ -1,0 +1,11 @@
+syntax = "proto3";
+package redaction.probe.v1;
+
+service Probe {
+  rpc RoundTrip (Fixture) returns (Fixture);
+}
+
+message Fixture {
+  string token = 1 [debug_redact = true];
+  string label = 2;
+}

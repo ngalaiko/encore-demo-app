@@ -1,5 +1,6 @@
 """Job submission and completion confirmation over SQL and Pub/Sub."""
 
+import base64
 import json
 import re
 import uuid
@@ -248,6 +249,14 @@ def redaction_fixture(method: str, path: str) -> bytes | None:
     return None
 
 
+def grpc_web_fixture(content_type: bytes) -> bytes:
+    message = b"\x0a\x13synthetic-grpc-body\x12\x02ok"
+    trailers = b"grpc-status: 0\r\n"
+    frames = b"\x00" + len(message).to_bytes(4, "big") + message
+    frames += b"\x80" + len(trailers).to_bytes(4, "big") + trailers
+    return base64.b64encode(frames) if content_type.startswith(b"application/grpc-web-text") else frames
+
+
 async def app(scope, receive, send):
     if scope["type"] == "lifespan":
         while True:
@@ -262,7 +271,13 @@ async def app(scope, receive, send):
     method, path = scope["method"], scope["path"]
     headers = [(b"content-type", b"application/json"), (b"x-content-type-options", b"nosniff")]
     probe = redaction_fixture(method, path)
-    if method == "POST" and path.startswith("/internal/redaction/params/"):
+    if method == "POST" and path == "/redaction.probe.v1.Probe/RoundTrip":
+        incoming = dict(scope["headers"]).get(b"content-type", b"")
+        content_type = (b"application/grpc-web-text+proto" if incoming.startswith(b"application/grpc-web-text")
+                        else b"application/grpc-web+proto")
+        status, body = 200, grpc_web_fixture(content_type)
+        headers[0] = (b"content-type", content_type)
+    elif method == "POST" and path.startswith("/internal/redaction/params/"):
         status, body = 200, b"{}"
         headers.append((b"x-probe-secret", b"synthetic-response-header"))
     elif method == "GET" and path == "/internal/redaction/stream":
