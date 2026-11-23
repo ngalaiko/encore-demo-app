@@ -33,7 +33,7 @@ def request(path, method="GET", body=b"", *, raw_response=False):
     return start["status"], dict(start["headers"]), value
 
 
-@pytest.mark.parametrize("probe", ["fields", "whole"])
+@pytest.mark.parametrize("probe", ["fields", "whole/synthetic-path"])
 def test_redaction_probe_response_is_unchanged(probe):
     status, _, body = request(f"/internal/redaction/{probe}", "POST", b'{"text":"synthetic-request"}')
     assert status == 200

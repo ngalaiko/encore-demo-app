@@ -88,12 +88,30 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/SubmitJob' }
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/SubmitJob' }
       responses:
         '200': { $ref: '#/components/responses/RedactionFixture' }
-  /internal/redaction/whole:
+  /internal/redaction/params/{secret}:
     post:
-      operationId: probeSensitiveEndpoint
+      operationId: probeRedactedParameters
+      parameters:
+        - { in: path, name: secret, required: true, schema: { $ref: '#/components/schemas/AnalysisText' } }
+        - { in: query, name: secret, schema: { $ref: '#/components/schemas/AnalysisText' } }
+        - { in: header, name: X-Probe-Secret, schema: { $ref: '#/components/schemas/AnalysisText' } }
+        - { in: cookie, name: probe_secret, schema: { $ref: '#/components/schemas/AnalysisText' } }
+      responses:
+        '200':
+          description: Synthetic response with a sensitive header
+          headers:
+            X-Probe-Secret:
+              schema: { $ref: '#/components/schemas/AnalysisText' }
+  /internal/redaction/whole/{secret}:
+    post:
+      operationId: probeSensitiveEndpointWithPath
       x-encore: { sensitive: true }
+      parameters:
+        - { in: path, name: secret, required: true, schema: { type: string } }
       requestBody:
         content:
           application/json:
@@ -115,6 +133,15 @@ paths:
       description: Returns deliberately incomplete JSON to exercise telemetry withholding.
       responses:
         '200': { $ref: '#/components/responses/RedactionFixture' }
+  /internal/redaction/stream:
+    get:
+      operationId: probeWithheldStream
+      responses:
+        '200':
+          description: Synthetic server-sent event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
 components:
   responses:
     RedactionFixture:

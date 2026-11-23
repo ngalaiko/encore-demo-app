@@ -28,6 +28,7 @@ class RedactionProbeMessage(TypedDict):
 
 
 redaction_probe = pubsub.Topic[RedactionProbeMessage]("redaction-probe")
+raw_probe = pubsub.Topic[bytes]("redaction-probe-raw")
 PROBE_ITEMS: tuple[RedactionProbeItem, ...] = (
     {"label": "one", "token": "synthetic-message-one"},
     {"label": "two", "token": "synthetic-message-two"},
@@ -38,12 +39,26 @@ async def verify_redaction_probe(message: pubsub.Message[dict]):
     logs.info(
         "redaction probe delivered", probe_id=message.data["id"],
         intact=message.data["items"] == list(PROBE_ITEMS),
+        attempt=message.delivery_attempt,
     )
+    if message.data["id"].startswith("retry-") and message.delivery_attempt == 1:
+        raise RuntimeError("synthetic retry")
+
+
+async def verify_raw_probe(message: pubsub.Message[bytes]):
+    probe_id, _, fixture = message.data.partition(b":")
+    logs.info("raw probe delivered", probe_id=probe_id.decode("ascii"),
+              intact=fixture == b"synthetic-raw-message")
+
+
+raw_probe_subscription = pubsub.Subscription[bytes](
+    raw_probe, "verify-redaction-probe-raw", handler=verify_raw_probe,
+)
 
 
 redaction_probe_subscription = pubsub.Subscription[dict](
     redaction_probe, "verify-redaction-probe", handler=verify_redaction_probe,
-    max_retries=0,
+    max_retries=5, min_backoff="1s", max_backoff="10s",
 )
 
 
@@ -163,7 +178,21 @@ async def handle(scope, receive):
         return 204, None
     if method == "POST" and path == "/internal/redaction/pubsub":
         probe_id = uuid.uuid4().hex
-        await redaction_probe.publish({"id": probe_id, "items": list(PROBE_ITEMS)})
+        mode = scope.get("query_string", b"")
+        if mode == b"mode=batch":
+            await redaction_probe.publish_batch([
+                pubsub.BatchMessage({"id": f"{probe_id}-{i}", "items": list(PROBE_ITEMS)})
+                for i in range(2)
+            ])
+        elif mode == b"mode=retry":
+            probe_id = f"retry-{probe_id}"
+            await redaction_probe.publish({"id": probe_id, "items": list(PROBE_ITEMS)})
+        elif mode == b"mode=malformed":
+            await redaction_probe.publish({"id": probe_id, "items": "synthetic-invalid-shape"})
+        elif mode == b"mode=raw":
+            await raw_probe.publish(probe_id.encode("ascii") + b":synthetic-raw-message")
+        else:
+            await redaction_probe.publish({"id": probe_id, "items": list(PROBE_ITEMS)})
         return 202, {"id": probe_id}
     if method == "POST" and path == "/internal/reconcile":
         return 200, {"republished": await reconcile_jobs()}
@@ -212,7 +241,7 @@ REDACTION_FIXTURE = b'{"items":[{"label":"one","token":"synthetic-response-one"}
 def redaction_fixture(method: str, path: str) -> bytes | None:
     if method != "POST":
         return None
-    if path in ("/internal/redaction/fields", "/internal/redaction/whole"):
+    if path == "/internal/redaction/fields" or path.startswith("/internal/redaction/whole/"):
         return REDACTION_FIXTURE
     if path == "/internal/redaction/malformed":
         return REDACTION_FIXTURE[:-1]
@@ -230,8 +259,16 @@ async def app(scope, receive, send):
                 return
     if scope["type"] != "http":
         return
-    probe = redaction_fixture(scope["method"], scope["path"])
-    if probe is not None:
+    method, path = scope["method"], scope["path"]
+    headers = [(b"content-type", b"application/json"), (b"x-content-type-options", b"nosniff")]
+    probe = redaction_fixture(method, path)
+    if method == "POST" and path.startswith("/internal/redaction/params/"):
+        status, body = 200, b"{}"
+        headers.append((b"x-probe-secret", b"synthetic-response-header"))
+    elif method == "GET" and path == "/internal/redaction/stream":
+        status, body = 200, b"data: synthetic-stream\n\n"
+        headers[0] = (b"content-type", b"text/event-stream")
+    elif probe is not None:
         status, body = 200, probe
     else:
         try:
@@ -242,7 +279,7 @@ async def app(scope, receive, send):
         body = b"" if value is None else json.dumps(value).encode("utf-8")
     await send({
         "type": "http.response.start", "status": status,
-        "headers": [(b"content-type", b"application/json"), (b"x-content-type-options", b"nosniff")],
+        "headers": headers,
     })
     await send({"type": "http.response.body", "body": body})
 
