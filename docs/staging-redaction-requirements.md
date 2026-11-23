@@ -39,3 +39,16 @@ Call these `jobs` operations through Encore Cloud's authenticated API Explorer i
 ## Initial staging attempt — blocked
 
 [Deploy `22t9phkb0mgfb4dd1650`](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22t9phkb0mgfb4dd1650) succeeded at `cb0d4804`, but `GET /healthz` on the platform-reported staging route returned an HTML 404 instead of 204. The Cloud API caller also got 404. One synthetic `POST /jobs` returned 403 with no trace ID or job ID. HTTP and Pub/Sub redaction are both unverified. Restore staging ingress before rerunning. No production requests were sent.
+
+## Staging probe results
+
+[HTTP deploy](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22tbij4b0mgfb4oa1fh0) and [Pub/Sub deploy](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22tbktsb0mgfb4oa5arg) succeeded. The final build passed 52 tests. The probes used Encore Cloud's authenticated API caller.
+
+| Probe | Observed | Trace ID |
+| --- | --- | --- |
+| HTTP fields | Request `text` and both response tokens masked; labels preserved. Client got the original tokens. | `967e0ba67cc5e880cf9031bf55860b23` |
+| HTTP whole endpoint | Span present, no HTTP headers or payload events recorded; client got the original tokens. Query suppression was not exercised. | `edb0de55ca62b4d7cf9031bf55860695` |
+| HTTP malformed response | Client got incomplete JSON; telemetry recorded `unrecognized` with no payload content. | `dd35f287681fc17bcf9031bf558605df` |
+| Pub/Sub | Both publish and linked delivery masked both tokens and preserved labels and ID. Subscriber logged `intact: true`. | Publish `82f1fdc8ecfa2359908a129a7702962c`; delivery `e45fee480dbd5f8e081abbea479e85d3` |
+
+The public health route still returned 404 on the HTTP deploy. A signed `POST /jobs` reached the app but returned 429 (`job budget exhausted`), so the existing job topics were not exercised. The probe topic verified the deployed Pub/Sub redaction path independently.
