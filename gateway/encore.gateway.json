@@ -1,1 +1,8 @@
-{ "name": "api" }
+{
+  "name": "api",
+  "expose": [
+    { "service": "jobs", "path": "/healthz" },
+    { "service": "jobs", "path": "/jobs" },
+    { "service": "jobs", "path": "/jobs/{id}" }
+  ]
+}
