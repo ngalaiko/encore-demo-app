@@ -51,4 +51,23 @@ Call these `jobs` operations through Encore Cloud's authenticated API Explorer i
 | HTTP malformed response | Client got incomplete JSON; telemetry recorded `unrecognized` with no payload content. | `dd35f287681fc17bcf9031bf558605df` |
 | Pub/Sub | Both publish and linked delivery masked both tokens and preserved labels and ID. Subscriber logged `intact: true`. | Publish `82f1fdc8ecfa2359908a129a7702962c`; delivery `e45fee480dbd5f8e081abbea479e85d3` |
 
-The public health route still returned 404 on the HTTP deploy. A signed `POST /jobs` reached the app but returned 429 (`job budget exhausted`), so the existing job topics were not exercised. The probe topic verified the deployed Pub/Sub redaction path independently.
+The public health route returned 404. A signed `POST /jobs` returned 429 (`job budget exhausted`). The probe topic verified the deployed Pub/Sub path independently.
+
+## Expanded staging checks
+
+[Expanded probe deploy](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22tbp7kb0mgfb4oaankg) passed all 52 app tests.
+
+| Check | Result | Trace ID |
+| --- | --- | --- |
+| Public `POST /jobs` | Request `text` masked in captured telemetry; API returned 429. `/healthz` still returned 404. | `861af39526c30bce049ca1fe8d064f27` |
+| Sensitive path/query/header/cookie and response header | Gateway masked all marked values and preserved the unmarked query value. **Failed across the full trace:** the Python SDK server span recorded the original sensitive path. | `34a812a49f2df04dc3df60d8387c80d3` |
+| Whole endpoint with path and query | Gateway used the route template and omitted query, headers and bodies. **Failed across the full trace:** the Python SDK server span recorded the original path. | `e41105f164af26b7b71dbd5cebd1e657` |
+| Form and gzip JSON | Masked sensitive fields; unmarked form data preserved. | `5afdb5149c6546fd583b93a1d17499e3`, `a33b7c573f1530925ab471defa733791` |
+| Unsupported encoding; oversized and malformed requests; SSE | Contents withheld with `compressed`, `too_large`, `unrecognized`, and `streaming`, respectively. | `e5bec4182959ea7a5ab471defa733cd0`, `6a84eb0595b4d3bf5ab471defa7331d1`, `acfa100c25eac7cb5ab471defa733b95`, `0be0b77a5cd3be715ab471defa733baa` |
+| Pub/Sub batch and retry | Both batch indices, both deliveries, and both retry attempts masked the tokens. Subscribers received intact data. | Batch `4817c4a3aef242b5583b93a1d1749a02`; retry `950ddec5dfedd7d2583b93a1d1749b4c` |
+| Pub/Sub invalid JSON shape and topic without rules | No payload events on either publish or delivery. The invalid-shape probe sent valid JSON with a scalar where the scrub path expects an object or array. The no-rules probe delivered the original bytes. | `326deb4282d54342583b93a1d1749e72`, `b0388e15d142468a583b93a1d1749433` |
+| Original job topics | Read existing staging traces without inspecting original text. All 48 sampled payload events (12 per publish/delivery surface) had masked `job_text`; 11 job IDs correlated across all four surfaces. No fresh job could be admitted. | Example linked traces `6967c3c0f9850f2aa812c4f6792d67ba`, `e6917f6dd8d41f87ad5566619fd19e93`, `73de90151ce5f2d227d7be74e1d17306` |
+
+[gRPC-Web deploy](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22tbqr4b0mgfb4oadaog): binary (`dcc5e08faaf3f7480228fb1104dec44b`) and base64 (`54ae377e207eef500228fb1104dec1f8`) both masked the protobuf token in request and response telemetry. The label remained visible and the client received the original token. All 52 app tests passed. Native HTTP/2 gRPC was not exercised end to end in staging.
+
+Upstream v2 tests: 98 gateway edge, 27 body-capture, 37 Pub/Sub manager, and 14 gRPC parser tests passed. Capture tests include protobuf framing, gRPC-Web, compression, and trailer handling. No production traffic was sent.
