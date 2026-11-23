@@ -1,5 +1,5 @@
 {
   "name": "jobs",
   "lang": "python",
-  "api": [{ "type": "openapi", "spec": "openapi.yaml" }]
+  "api": { "specs": [{ "type": "openapi", "spec": "openapi.yaml" }] }
 }
