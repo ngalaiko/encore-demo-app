@@ -17,6 +17,36 @@ class JobSubmitted(TypedDict):
     log_count: int
 
 
+class RedactionProbeItem(TypedDict):
+    label: str
+    token: Annotated[str, Sensitive()]
+
+
+class RedactionProbeMessage(TypedDict):
+    id: str
+    items: list[RedactionProbeItem]
+
+
+redaction_probe = pubsub.Topic[RedactionProbeMessage]("redaction-probe")
+PROBE_ITEMS: tuple[RedactionProbeItem, ...] = (
+    {"label": "one", "token": "synthetic-message-one"},
+    {"label": "two", "token": "synthetic-message-two"},
+)
+
+
+async def verify_redaction_probe(message: pubsub.Message[RedactionProbeMessage]):
+    logs.info(
+        "redaction probe delivered", probe_id=message.data["id"],
+        intact=message.data["items"] == list(PROBE_ITEMS),
+    )
+
+
+redaction_probe_subscription = pubsub.Subscription[RedactionProbeMessage](
+    redaction_probe, "verify-redaction-probe", handler=verify_redaction_probe,
+    max_retries=0,
+)
+
+
 jobs = postgres.Database.named("jobs")
 status_cache = redis.Database("job-status")
 job_submitted = pubsub.Topic[JobSubmitted]("job-submitted")
@@ -131,6 +161,10 @@ async def handle(scope, receive):
     method, path = scope["method"], scope["path"]
     if method == "GET" and path == "/healthz":
         return 204, None
+    if method == "POST" and path == "/internal/redaction/pubsub":
+        probe_id = uuid.uuid4().hex
+        await redaction_probe.publish({"id": probe_id, "items": list(PROBE_ITEMS)})
+        return 202, {"id": probe_id}
     if method == "POST" and path == "/internal/reconcile":
         return 200, {"republished": await reconcile_jobs()}
 

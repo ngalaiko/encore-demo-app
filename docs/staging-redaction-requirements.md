@@ -24,7 +24,7 @@ The synthetic value must not appear in the correlated exported telemetry. Redact
 
 ## Private HTTP probes
 
-Call these `jobs` operations through Encore Cloud's authenticated API Explorer in **staging**. Use `POST` with `Content-Type: application/json` and `{"text":"synthetic-request"}`. Supply only synthetic data. The routes are not in the public gateway and do not use storage or Pub/Sub.
+Call these `jobs` operations through Encore Cloud's authenticated API Explorer in **staging**. Use `POST` with `Content-Type: application/json` and `{"text":"synthetic-request"}`. Supply only synthetic data. The routes are not in the public gateway and do not use storage. Send an empty body for the `malformed` and `pubsub` probes.
 
 | Path | Client response | Sampled telemetry |
 | --- | --- | --- |
@@ -32,6 +32,10 @@ Call these `jobs` operations through Encore Cloud's authenticated API Explorer i
 | `/internal/redaction/whole` | 200; same fixture | No request or response payload events and no HTTP headers or raw query recorded. Verify the span exists before treating absent events as a pass. |
 | `/internal/redaction/malformed` | 200; incomplete JSON containing both original tokens | Response event has `encore.payload.withheld` and no body; neither token appears in telemetry. |
 
-## Staging result — blocked
+## Private Pub/Sub probe
+
+`POST /internal/redaction/pubsub` returns 202 with a probe ID. Follow the publish span and its linked `verify-redaction-probe` delivery trace. Expect both `pubsub.message` events to preserve the ID and item labels and replace both nested `token` values with `[REDACTED]`. The subscriber logs `intact: true` to confirm it received the original fixture; it never logs the tokens. This does not consume a job admission slot.
+
+## Initial staging attempt — blocked
 
 [Deploy `22t9phkb0mgfb4dd1650`](https://app.encore.dev/encore-demo-app-7bm2/deploys/staging/22t9phkb0mgfb4dd1650) succeeded at `cb0d4804`, but `GET /healthz` on the platform-reported staging route returned an HTML 404 instead of 204. The Cloud API caller also got 404. One synthetic `POST /jobs` returned 403 with no trace ID or job ID. HTTP and Pub/Sub redaction are both unverified. Restore staging ingress before rerunning. No production requests were sent.

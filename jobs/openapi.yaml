@@ -100,6 +100,15 @@ paths:
             schema: { $ref: '#/components/schemas/SubmitJob' }
       responses:
         '200': { $ref: '#/components/responses/RedactionFixture' }
+  /internal/redaction/pubsub:
+    post:
+      operationId: publishRedactionProbe
+      responses:
+        '202':
+          description: Synthetic probe published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Identity' }
   /internal/redaction/malformed:
     post:
       operationId: probeWithheldResponse

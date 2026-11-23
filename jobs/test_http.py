@@ -52,6 +52,15 @@ def test_redaction_probe_malformed_response_is_sent_as_is():
         json.loads(body)
 
 
+def test_pubsub_redaction_probe_publishes_fixture(monkeypatch):
+    publish = AsyncMock()
+    monkeypatch.setattr(main, "redaction_probe", SimpleNamespace(publish=publish))
+    status, _, body = request("/internal/redaction/pubsub", "POST")
+    assert status == 202
+    assert len(body["id"]) == 32
+    publish.assert_awaited_once_with({"id": body["id"], "items": list(main.PROBE_ITEMS)})
+
+
 def test_health():
     status, _, body = request("/healthz")
     assert status == 204
