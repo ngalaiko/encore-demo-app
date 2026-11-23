@@ -34,14 +34,14 @@ PROBE_ITEMS: tuple[RedactionProbeItem, ...] = (
 )
 
 
-async def verify_redaction_probe(message: pubsub.Message[RedactionProbeMessage]):
+async def verify_redaction_probe(message: pubsub.Message[dict]):
     logs.info(
         "redaction probe delivered", probe_id=message.data["id"],
         intact=message.data["items"] == list(PROBE_ITEMS),
     )
 
 
-redaction_probe_subscription = pubsub.Subscription[RedactionProbeMessage](
+redaction_probe_subscription = pubsub.Subscription[dict](
     redaction_probe, "verify-redaction-probe", handler=verify_redaction_probe,
     max_retries=0,
 )
