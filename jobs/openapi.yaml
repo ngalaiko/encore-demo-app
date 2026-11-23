@@ -6,13 +6,13 @@ paths:
   /healthz:
     get:
       operationId: health
-      x-encore: { expose: true }
+      x-encore: { expose: [api] }
       responses:
         '204': { description: Healthy }
   /jobs:
     post:
       operationId: submitJob
-      x-encore: { expose: true }
+      x-encore: { expose: [api] }
       requestBody:
         required: true
         content:
@@ -30,7 +30,7 @@ paths:
   /jobs/{id}:
     get:
       operationId: getJob
-      x-encore: { expose: true }
+      x-encore: { expose: [api] }
       parameters:
         - in: path
           name: id
