@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: Text analysis worker
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      operationId: probeWorker
+      responses:
+        '204': { description: Worker and database are reachable }
+        '503': { description: Database is unavailable }

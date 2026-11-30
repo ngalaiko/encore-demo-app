@@ -16,7 +16,8 @@ def checked_base(value):
     url = urllib.parse.urlsplit(value)
     local = url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
     owned = url.scheme == "https" and url.hostname == DEV_HOST and url.port in (None, 443)
-    if not (local or owned) or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+    allowed_paths = ("", "/", "/api", "/api/") if local else ("", "/")
+    if not (local or owned) or url.username or url.password or url.query or url.fragment or url.path not in allowed_paths:
         raise argparse.ArgumentTypeError("use the owned DEV app or a loopback server")
     return value.rstrip("/")
 
@@ -67,6 +68,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True, type=checked_base)
     args = parser.parse_args()
+    code, body = request(args.base_url, "/healthz")
+    assert (code, body) == (204, None), (code, body)
     successful_round_trip(args.base_url)
 
 

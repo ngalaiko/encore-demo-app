@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: Demo health
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '204': { description: Jobs and worker are ready }
+        '503': { description: A dependency is unavailable }

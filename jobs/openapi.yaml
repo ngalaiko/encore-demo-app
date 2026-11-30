@@ -7,7 +7,7 @@ paths:
     get:
       operationId: health
       responses:
-        '204': { description: Healthy }
+        '204': { description: Jobs is ready }
   /jobs:
     post:
       operationId: submitJob

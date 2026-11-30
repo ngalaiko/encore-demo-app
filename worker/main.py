@@ -1,9 +1,9 @@
-"""API-less worker producing real SQL, retry and result-delivery traces."""
+"""Text analysis worker with a private readiness endpoint."""
 
 from typing import Annotated, TypedDict
 
 import encore
-from encore import Sensitive, logs, metrics, pubsub, tracing
+from encore import EncoreError, Sensitive, logs, metrics, pubsub, tracing
 from encore.storage import postgres
 
 
@@ -85,7 +85,7 @@ job_subscription = pubsub.Subscription[dict](
 
 
 async def health(scope, receive, send):
-    """Internal readiness listener; no declared worker API."""
+    """Check database readiness on the private health endpoint."""
     if scope["type"] == "lifespan":
         while True:
             event = await receive()
@@ -95,7 +95,14 @@ async def health(scope, receive, send):
                 await send({"type": "lifespan.shutdown.complete"})
                 return
     if scope["type"] == "http":
-        status = 204 if scope["path"] == "/healthz" else 404
+        status = 404
+        if scope["path"] == "/healthz" and scope["method"] == "GET":
+            try:
+                await jobs.query("SELECT 1").one()
+            except EncoreError:
+                status = 503
+            else:
+                status = 204
         await send({"type": "http.response.start", "status": status, "headers": []})
         await send({"type": "http.response.body", "body": b""})
 

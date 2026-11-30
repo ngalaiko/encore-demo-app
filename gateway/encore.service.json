@@ -1,0 +1,12 @@
+{
+  "name": "api",
+  "lang": "python",
+  "build": { "docker": { "base_image": "python:3.14-slim-trixie" } },
+  "gateway": {
+    "expose": [
+      { "service": "health", "path": "/healthz" },
+      { "service": "jobs", "path": "/jobs" },
+      { "service": "jobs", "path": "/jobs/{id}" }
+    ]
+  }
+}

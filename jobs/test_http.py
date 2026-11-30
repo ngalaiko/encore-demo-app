@@ -63,8 +63,7 @@ def test_pubsub_redaction_probe_publishes_fixture(monkeypatch):
 
 def test_health():
     status, _, body = request("/healthz")
-    assert status == 204
-    assert body is None
+    assert (status, body) == (204, None)
 
 
 VALID = {"text": "hello λ"}

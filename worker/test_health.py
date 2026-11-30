@@ -1,11 +1,15 @@
-"""Internal ASGI readiness, without a declared worker API."""
+"""Worker health checks database readiness."""
 
 import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
-from main import health
+import pytest
+
+import main
 
 
-def test_internal_health():
+def request(path, method="GET"):
     messages = []
 
     async def receive():
@@ -14,8 +18,21 @@ def test_internal_health():
     async def send(message):
         messages.append(message)
 
-    asyncio.run(health({"type": "http", "path": "/healthz"}, receive, send))
-    assert messages == [
-        {"type": "http.response.start", "status": 204, "headers": []},
-        {"type": "http.response.body", "body": b""},
-    ]
+    asyncio.run(main.health({"type": "http", "method": method, "path": path}, receive, send))
+    assert messages[1] == {"type": "http.response.body", "body": b""}
+    return messages[0]["status"]
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+def test_health_checks_database(monkeypatch, unavailable):
+    one = AsyncMock(side_effect=main.EncoreError("database unavailable") if unavailable else None)
+    query = Mock(return_value=SimpleNamespace(one=one))
+    monkeypatch.setattr(main, "jobs", SimpleNamespace(query=query))
+
+    assert request("/healthz") == (503 if unavailable else 204)
+    query.assert_called_once_with("SELECT 1")
+    one.assert_awaited_once()
+
+
+def test_health_is_get_only():
+    assert request("/healthz", "POST") == 404

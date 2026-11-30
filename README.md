@@ -8,7 +8,7 @@ and tracing.
 
 | Method | Path | Response |
 | --- | --- | --- |
-| GET | `/healthz` | 204 |
+| GET | `/healthz` | 204 if jobs, worker, and PostgreSQL are ready; otherwise 503 |
 | POST | `/jobs` | 202 with a server-generated job ID |
 | GET | `/jobs/{id}` | Job status and, once completed, its result |
 
@@ -55,10 +55,24 @@ The worker emits contextual logs in a `process_job` span. Inspect
 `jobs.status_cache_misses`, and `jobs.jobs_republished` with
 `encore-beta metrics get <name> --since 5m`.
 
+## Trace cases
+
+The `api` gateway runs as a separate Python gateway service with middleware.
+Use an Encore v2 build containing PR #655 to inspect `encore.span.role`.
+With the local app running on port 4001, send requests through `/api`:
+
+```sh
+curl -i http://localhost:4001/api/healthz
+python3 tests/e2e.py --base-url http://localhost:4001/api
+```
+
+- `GET /healthz`: `api` → `health`, which checks the private `jobs` and `worker` endpoints in parallel. The worker checks PostgreSQL. Expect one `edge` span for `api`, `internal` forwarding spans, and an unmarked SQL span.
+- `POST /jobs`: `api` → `jobs` → `job-submitted`; follow delivery to `worker` and the `job-completed` confirmation. The worker’s `process_job` span stays unmarked.
+
 ## Trace redaction
 
 ```sh
-curl -i http://localhost:4001/jobs \
+curl -i http://localhost:4001/api/jobs \
   -H 'Content-Type: application/json' \
   -H 'X-Encore-Force-Trace-Sample: true' \
   -d '{"text":"example private text"}'
@@ -76,8 +90,9 @@ Use a matching Encore SDK and runtime supporting `encore-dev>=2.0.0b8`:
 ```sh
 encore-beta test uv run --project jobs python -m pytest jobs/test_http.py -q
 encore-beta test uv run --project worker python -m pytest worker -q
+encore-beta test uv run --project health python -m pytest health -q
 encore-beta check < demo.check
-python3 tests/e2e.py --base-url http://localhost:4001
+python3 tests/e2e.py --base-url http://localhost:4001/api
 ```
 
 ## Upgrading
