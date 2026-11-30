@@ -28,7 +28,7 @@ async def app(scope, receive, send):
         return
 
     status = 404
-    if scope["method"] == "GET" and scope["path"] == "/healthz":
+    if scope["method"] == "GET" and scope["path"] == "/status":
         jobs = services.client("jobs", timeout=15.0)
         worker = services.client("worker", timeout=15.0)
         status = 204 if all(await asyncio.gather(ready(jobs), ready(worker))) else 503

@@ -1,1 +1,1 @@
-curl /healthz --fail-with-body
+curl /status --fail-with-body

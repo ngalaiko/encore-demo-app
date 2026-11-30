@@ -34,7 +34,7 @@ def test_aggregate_health(monkeypatch, jobs, worker, expected):
     async def send(message):
         messages.append(message)
 
-    asyncio.run(main.app({"type": "http", "method": "GET", "path": "/healthz"}, None, send))
+    asyncio.run(main.app({"type": "http", "method": "GET", "path": "/status"}, None, send))
     assert sorted(requests) == [("jobs", "/healthz"), ("worker", "/healthz")]
     assert messages == [
         {"type": "http.response.start", "status": expected, "headers": []},

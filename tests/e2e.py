@@ -68,7 +68,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True, type=checked_base)
     args = parser.parse_args()
-    code, body = request(args.base_url, "/healthz")
+    code, body = request(args.base_url, "/status")
     assert (code, body) == (204, None), (code, body)
     successful_round_trip(args.base_url)
 

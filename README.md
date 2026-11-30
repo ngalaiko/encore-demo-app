@@ -8,7 +8,7 @@ and tracing.
 
 | Method | Path | Response |
 | --- | --- | --- |
-| GET | `/healthz` | 204 if jobs, worker, and PostgreSQL are ready; otherwise 503 |
+| GET | `/status` | 204 if jobs, worker, and PostgreSQL are ready; otherwise 503 |
 | POST | `/jobs` | 202 with a server-generated job ID |
 | GET | `/jobs/{id}` | Job status and, once completed, its result |
 
@@ -62,11 +62,11 @@ Use an Encore v2 build containing PR #655 to inspect `encore.span.role`.
 With the local app running on port 4001, send requests through `/api`:
 
 ```sh
-curl -i http://localhost:4001/api/healthz
+curl -i http://localhost:4001/api/status
 python3 tests/e2e.py --base-url http://localhost:4001/api
 ```
 
-- `GET /healthz`: `api` → `health`, which checks the private `jobs` and `worker` endpoints in parallel. The worker checks PostgreSQL. Expect one `edge` span for `api`, `internal` forwarding spans, and an unmarked SQL span.
+- `GET /status`: `api` → `health`, which checks the private `jobs` and `worker` endpoints in parallel. The worker checks PostgreSQL. Expect one `edge` span for `api`, `internal` forwarding spans, and an unmarked SQL span.
 - `POST /jobs`: `api` → `jobs` → `job-submitted`; follow delivery to `worker` and the `job-completed` confirmation. The worker’s `process_job` span stays unmarked.
 
 ## Trace redaction
