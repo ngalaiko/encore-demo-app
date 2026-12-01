@@ -59,7 +59,7 @@ raw_probe_subscription = pubsub.Subscription[bytes](
 
 redaction_probe_subscription = pubsub.Subscription[dict](
     redaction_probe, "verify-redaction-probe", handler=verify_redaction_probe,
-    max_retries=5, min_backoff="1s", max_backoff="10s",
+    max_attempts=6, min_backoff="1s", max_backoff="10s",
 )
 
 
@@ -91,7 +91,7 @@ async def confirm_completion(message: pubsub.Message[dict]):
 
 completion_subscription = pubsub.Subscription[dict](
     job_completed, "confirm-completion", handler=confirm_completion,
-    max_retries=5, min_backoff="1s", max_backoff="10s",
+    max_attempts=6, min_backoff="1s", max_backoff="10s",
 )
 
 

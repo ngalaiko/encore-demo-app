@@ -80,7 +80,7 @@ async def process_job(message: pubsub.Message[dict]):
 
 job_subscription = pubsub.Subscription[dict](
     job_submitted, "process-job", handler=process_job,
-    max_retries=5, min_backoff="1s", max_backoff="10s",
+    max_attempts=6, min_backoff="1s", max_backoff="10s",
 )
 
 
