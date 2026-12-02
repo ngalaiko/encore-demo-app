@@ -15,7 +15,7 @@ sample these probes at the environment level. An unsigned public request
 cannot force sampling.
 
 Set `API` and `STOCK` to those URLs. For `encore run`, use the printed
-URLs (typically `http://api.localhost:4001` and `http://stock.localhost:4001`).
+URLs (typically `http://api.localhost:4000` and `http://stock.localhost:4000`).
 
 ```sh
 curl -i -X POST "$STOCK/webhooks/payment"           # 200, no side effects
@@ -32,18 +32,19 @@ viewer. Correlate deliveries using job ID and message ID in the logs.
 ## Scripts
 
 ```sh
-scripts/examples/flow.py --list
-scripts/examples/custom-gateway
-scripts/examples/public-colocated
-scripts/examples/public-separated
-scripts/examples/call-colocated
-scripts/examples/call-separated
-scripts/examples/system-test
+scripts/examples/local/run --list
+scripts/examples/local/local-gateway
+scripts/examples/local/system-test
+
+scripts/examples/cloud/run --list
+scripts/examples/cloud/public-colocated
+scripts/examples/cloud/call-separated
+scripts/examples/cloud/mixed
 ```
 
-The HTTP commands print a URL for the response's trace ID. They check the
-expected HTTP status and do not retry mutations. `--local` uses the local
-gateways. Override `TRACE_API_URL`, `TRACE_STOCK_URL`, `TRACE_ENV`,
+`local/` targets the local run and dashboard; `cloud/` defaults to staging
+and Encore Cloud. HTTP commands check the expected status and print the
+trace URL without retrying mutations. Override `TRACE_API_URL`, `TRACE_STOCK_URL`, `TRACE_ENV`,
 `TRACE_DASHBOARD_URL`, or `TRACE_URL_TEMPLATE` (with `{trace_id}`) for a
 different environment or trace viewer. Links can precede ingestion.
 For publish and mixed flows, follow delivery links from the producer trace.

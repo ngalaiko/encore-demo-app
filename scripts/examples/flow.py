@@ -115,15 +115,18 @@ def run_command(command, *, bare=False):
 
 
 def main():
-    name = Path(sys.argv[0]).name
+    entry = Path(os.path.abspath(sys.argv[0]))
     parser = argparse.ArgumentParser(description=__doc__)
-    flows = sorted(set(HTTP) | LOCAL | set(FIXTURE))
-    if name == "flow.py":
+    group = entry.parent.name
+    if group not in {"local", "cloud"}:
+        parser.error("use local/run or cloud/run")
+    local = group == "local"
+    flows = sorted(LOCAL if local else (set(HTTP) | set(FIXTURE)) - LOCAL)
+    if entry.name == "run":
         parser.add_argument("flow", nargs="?", choices=flows)
     else:
-        parser.set_defaults(flow=name)
-    parser.add_argument("--list", action="store_true", help="list the flow names")
-    parser.add_argument("--local", action="store_true", help="use local gateway and trace dashboard URLs")
+        parser.set_defaults(flow=entry.name)
+    parser.add_argument("--list", action="store_true", help=f"list the {group} flows")
     parser.add_argument("--driver", help="fixture executable; writes one trace ID per stdout line")
     args = parser.parse_args()
     if args.list:
@@ -131,7 +134,6 @@ def main():
         return 0
     if args.flow not in flows:
         parser.error("choose a flow or use --list")
-    local = args.local or args.flow in LOCAL
     encore = os.getenv("ENCORE_BIN", "encore")
     try:
         if args.driver:
