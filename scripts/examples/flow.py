@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -167,18 +168,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def trace_url(trace_id, local):
+def trace_url(trace_id, local, started, finished):
     template = os.getenv("TRACE_URL_TEMPLATE")
     if template:
         return template.replace("{trace_id}", trace_id)
     if local:
         base = os.getenv("TRACE_DASHBOARD_URL", "http://localhost:9400").rstrip("/")
-        env = "local"
-    else:
-        base = "https://app.encore.cloud"
-        env = os.getenv("TRACE_ENV", "staging")
-    env = urllib.parse.quote(env, safe="")
-    return f"{base}/{APP}/envs/{env}/traces/{trace_id}"
+        return f"{base}/{APP}/envs/local/traces/{trace_id}"
+
+    env = urllib.parse.quote(os.getenv("TRACE_ENV", "staging"), safe="")
+    padding = timedelta(minutes=5)
+    query = urllib.parse.urlencode({
+        "start": (started - padding).isoformat(timespec="seconds"),
+        "end": (finished + padding).isoformat(timespec="seconds"),
+    })
+    return f"https://app.encore.dev/{APP}/envs/{env}/traces/otlp/{trace_id}?{query}"
 
 
 def validate_id(value):
@@ -256,6 +260,7 @@ def main():
         if flow.fixture:
             print(f"Requires --driver with {flow.fixture}.")
         return 0
+    started = datetime.now(timezone.utc)
     try:
         if args.driver:
             ids = run_command([str(Path(args.driver).resolve()), args.flow], bare=True)
@@ -268,8 +273,9 @@ def main():
             ids = run_command([encore, *flow.command])
         if not ids:
             raise ValueError("driver did not return any trace IDs")
+        finished = datetime.now(timezone.utc)
         for trace_id in ids:
-            print(trace_url(trace_id, local))
+            print(trace_url(trace_id, local, started, finished))
         return 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"{args.flow}: {error}", file=sys.stderr)

@@ -46,7 +46,8 @@ Use `TRACE_ENV` for the Cloud link's environment, `TRACE_DASHBOARD_URL`
 for the local dashboard, or `TRACE_URL_TEMPLATE` (with `{trace_id}`) for
 another viewer.
 
-Commands print trace links on stdout. A link can precede ingestion.
+Commands print trace links on stdout. Cloud links include the OTLP lookup
+time window. If a fresh trace is missing, refresh after ingestion.
 For publish and mixed flows, this is the initiating trace; follow its
 Pub/Sub links for delivery traces. Both commands enqueue an analysis job
 and count against the normal admission limit.
