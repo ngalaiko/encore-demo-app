@@ -47,6 +47,12 @@ paths:
       operationId: acknowledgePaymentProbe
       responses:
         '200': { description: Synthetic webhook acknowledged; no payment is processed }
+  /webhooks/payment/remote-check:
+    post:
+      operationId: checkRemoteWorker
+      responses:
+        '200': { description: Worker is reachable }
+        '503': { description: Worker is unavailable }
   /webhooks/payment/analysis:
     post:
       operationId: analyzePaymentProbe

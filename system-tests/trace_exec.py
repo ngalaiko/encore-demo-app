@@ -16,9 +16,10 @@ probe = pubsub.Topic.named("redaction-probe")
 async def run(action: str) -> None:
     try:
         if action == "query":
-            with tracing.tracer_provider().get_tracer("demo.exec").start_as_current_span("count jobs"):
+            with tracing.tracer_provider().get_tracer("demo.exec").start_as_current_span("count jobs") as span:
                 row = await jobs.query("SELECT count(*) AS total FROM jobs").one()
             print(row["total"])
+            print(f"trace {span.get_span_context().trace_id:032x}")
         else:
             probe_id = uuid.uuid4().hex
             await probe.publish({

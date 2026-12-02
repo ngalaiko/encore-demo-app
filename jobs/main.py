@@ -61,7 +61,7 @@ raw_probe_subscription = pubsub.Subscription[bytes](
 
 redaction_probe_subscription = pubsub.Subscription[dict](
     redaction_probe, "verify-redaction-probe", handler=verify_redaction_probe,
-    max_attempts=6, min_backoff="1s", max_backoff="10s",
+    min_backoff="1s", max_backoff="10s",
 )
 
 
@@ -95,7 +95,7 @@ async def confirm_completion(message: pubsub.Message[dict]):
 
 completion_subscription = pubsub.Subscription[dict](
     job_completed, "confirm-completion", handler=confirm_completion,
-    max_attempts=6, min_backoff="1s", max_backoff="10s",
+    min_backoff="1s", max_backoff="10s",
 )
 
 
@@ -177,6 +177,17 @@ async def get_job(job_id):
     return job
 
 
+async def worker_ready() -> bool:
+    try:
+        with tracing.tracer_provider().get_tracer("demo.jobs").start_as_current_span("check worker"):
+            async with services.client("worker", timeout=5.0) as worker:
+                response = await worker.get("/healthz")
+                response.raise_for_status()
+                return response.status_code == 204
+    except httpx.HTTPError:
+        return False
+
+
 async def handle(scope, receive):
     method, path = scope["method"], scope["path"]
     if method == "GET" and path == "/healthz":
@@ -208,16 +219,11 @@ async def handle(scope, receive):
 
     if method == "POST" and path == "/webhooks/payment":
         return 200, None
+    if method == "POST" and path == "/webhooks/payment/remote-check":
+        return (200, None) if await worker_ready() else (503, {"error": "worker unavailable"})
     if method == "POST" and path in ("/jobs", "/internal/demo/jobs", "/webhooks/payment/analysis"):
         if path == "/webhooks/payment/analysis":
-            try:
-                with tracing.tracer_provider().get_tracer("demo.jobs").start_as_current_span("check worker"):
-                    async with services.client("worker", timeout=5.0) as worker:
-                        response = await worker.get("/healthz")
-                        response.raise_for_status()
-            except httpx.HTTPError:
-                return 503, {"error": "worker unavailable"}
-            if response.status_code != 204:
+            if not await worker_ready():
                 return 503, {"error": "worker unavailable"}
             job = {"text": "synthetic webhook analysis", "mode": "normal", "delay_ms": 0, "log_count": 3}
         else:

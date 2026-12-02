@@ -4,7 +4,7 @@ import asyncio
 
 import encore
 import httpx
-from encore import logs, pubsub
+from encore import logs, pubsub, tracing
 from encore.services import httpx as services
 
 
@@ -45,6 +45,11 @@ async def app(scope, receive, send):
         jobs = services.client("jobs", timeout=15.0)
         worker = services.client("worker", timeout=15.0)
         status = 204 if all(await asyncio.gather(ready(jobs), ready(worker))) else 503
+    elif scope["method"] == "POST" and scope["path"] == "/webhooks/payment/remote":
+        status = 200
+    elif scope["method"] == "POST" and scope["path"] == "/webhooks/payment/local-check":
+        with tracing.tracer_provider().get_tracer("demo.health").start_as_current_span("check worker"):
+            status = 200 if await ready(services.client("worker", timeout=5.0)) else 503
     await send({"type": "http.response.start", "status": status, "headers": []})
     await send({"type": "http.response.body", "body": b""})
 

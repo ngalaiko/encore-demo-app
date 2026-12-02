@@ -1,0 +1,5 @@
+[image.edge]
+services = ["api", "jobs"]
+
+[image.processing]
+services = ["health", "worker"]

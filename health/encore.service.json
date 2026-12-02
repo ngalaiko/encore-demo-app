@@ -1,6 +1,6 @@
 {
   "name": "health",
   "lang": "python",
-  "build": { "docker": { "base_image": "python:3.14-slim-trixie" } },
+  "build": { "docker": { "base_image": "python:3.14-trixie" } },
   "api": { "specs": [{ "type": "openapi", "spec": "openapi.yaml" }] }
 }

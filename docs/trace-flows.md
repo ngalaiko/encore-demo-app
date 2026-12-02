@@ -29,14 +29,44 @@ admission limit. Neither webhook takes payment data. Capture
 `x-encore-trace-id` when returned, and follow Pub/Sub links in the trace
 viewer. Correlate deliveries using job ID and message ID in the logs.
 
+## Scripts
+
+```sh
+scripts/examples/flow.py --list
+scripts/examples/custom-gateway
+scripts/examples/public-colocated
+scripts/examples/public-separated
+scripts/examples/call-colocated
+scripts/examples/call-separated
+scripts/examples/system-test
+```
+
+The HTTP commands print a URL for the response's trace ID. They check the
+expected HTTP status and do not retry mutations. `--local` uses the local
+gateways. Override `TRACE_API_URL`, `TRACE_STOCK_URL`, `TRACE_ENV`,
+`TRACE_DASHBOARD_URL`, or `TRACE_URL_TEMPLATE` (with `{trace_id}`) for a
+different environment or trace viewer. Links can precede ingestion.
+For publish and mixed flows, follow delivery links from the producer trace.
+
+The two image groups are `edge` (`api`, `jobs`) and `processing`
+(`health`, `worker`). The stock gateway must enter through `edge`.
+The services in the groups use different Python base images so a deployer
+that groups by base image also keeps the two groups apart.
+
+Platform, broker, workspace and failure variants without a built-in driver
+accept `--driver /path/to/fixture`. The executable receives the flow name and
+must trigger the real operation and write its exact trace ID (or IDs for
+linked deliveries), one per line. Keep diagnostics on stderr. These commands
+fail rather than substituting an unrelated request.
+
 ## Scenario matrix
 
 | Example | Trigger and placement | What to check |
 | --- | --- | --- |
 | 1. Public, same container | POST the plain webhook to `stock`, with `stock` and `jobs` on the same supervisor. | Ingress → forward → jobs handler; same container ID, different process identities. |
-| 2. Public, separate containers | Same request; put `jobs` behind a different supervisor from `stock`. | Destination dispatch pair between gateway forwarding and jobs. Destination dispatch does not select a gateway. |
-| 3. Service call, same container | POST the analysis webhook; colocate `jobs` and `worker`. | Under `check worker`, inspect the private `GET /healthz` call: source egress only. |
-| 4. Service call, separate containers | Same request; split `jobs` and `worker`. | Source egress → remote dispatch → worker handler. |
+| 2. Public, separate containers | POST `/webhooks/payment/remote` to `stock`; it forwards to `health` in the processing image. | Destination dispatch pair between gateway forwarding and jobs. Destination dispatch does not select a gateway. |
+| 3. Service call, same container | Run `call-colocated`: `health` calls its colocated `worker`. | Under `check worker`, inspect the private `GET /healthz` call: source egress only. |
+| 4. Service call, separate containers | Run `call-separated`: `jobs` calls `worker` in the processing image. | Source egress → remote dispatch → worker handler. |
 | 5. Custom gateway | POST the plain webhook to `api`. Colocate `api` and `jobs` for the shortest path. | The Python gateway runs its request hook (`demo.gateway=api`) and forwards; the jobs handler is a different process. |
 | 6. Remote gateway relay | Route the public `stock` host to a supervisor that does not host `stock`; place `stock` with `jobs` on the destination. | Relay on the ingress supervisor, then built-in gateway routing on the destination. Pointing DNS directly at the destination does not exercise a relay. |
 | 7. Local public gateway | `encore run`, then POST the plain webhook to the printed gateway URL. | Local daemon proxy, then gateway and jobs according to the selected gateway. |

@@ -3,6 +3,17 @@ info:
   title: Demo health
   version: 1.0.0
 paths:
+  /webhooks/payment/remote:
+    post:
+      operationId: acknowledgeRemoteProbe
+      responses:
+        '200': { description: Synthetic webhook acknowledged by health }
+  /webhooks/payment/local-check:
+    post:
+      operationId: checkColocatedWorker
+      responses:
+        '200': { description: Worker is reachable }
+        '503': { description: Worker is unavailable }
   /status:
     get:
       operationId: health

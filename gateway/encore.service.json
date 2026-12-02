@@ -8,7 +8,10 @@
       { "service": "jobs", "path": "/jobs" },
       { "service": "jobs", "path": "/jobs/{id}" },
       { "service": "jobs", "path": "/webhooks/payment" },
-      { "service": "jobs", "path": "/webhooks/payment/analysis" }
+      { "service": "jobs", "path": "/webhooks/payment/analysis" },
+      { "service": "health", "path": "/webhooks/payment/remote" },
+      { "service": "health", "path": "/webhooks/payment/local-check" },
+      { "service": "jobs", "path": "/webhooks/payment/remote-check" }
     ]
   }
 }
