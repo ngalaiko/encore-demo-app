@@ -75,6 +75,8 @@ status_cache_misses = metrics.Counter("status_cache_misses")
 jobs_republished = metrics.Counter("jobs_republished")
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+JOB_LIMIT = 30
+JOB_WINDOW_SECONDS = 60
 
 
 async def confirm_completion(message: pubsub.Message[dict]):
@@ -210,15 +212,28 @@ async def handle(scope, receive):
         job_id = uuid.uuid4().hex
         admitted = await jobs.query(
             """WITH budget AS (
-                UPDATE admission_budget SET remaining = remaining - 1
-                WHERE id = 1 AND remaining > 0 RETURNING id
+                UPDATE admission_budget
+                SET remaining = CASE
+                        WHEN window_started_at IS NULL
+                            OR window_started_at <= statement_timestamp() - $7::integer * interval '1 second'
+                        THEN $6::integer - 1 ELSE remaining - 1
+                    END,
+                    window_started_at = CASE
+                        WHEN window_started_at IS NULL
+                            OR window_started_at <= statement_timestamp() - $7::integer * interval '1 second'
+                        THEN statement_timestamp() ELSE window_started_at
+                    END
+                WHERE id = 1 AND (remaining > 0 OR window_started_at IS NULL
+                    OR window_started_at <= statement_timestamp() - $7::integer * interval '1 second')
+                RETURNING id
             )
             INSERT INTO jobs (id, input_text, mode, delay_ms, log_count)
             SELECT $1, $2, $3, $4, $5 FROM budget RETURNING id""",
             job_id, job["text"], job["mode"], job["delay_ms"], job["log_count"],
+            JOB_LIMIT, JOB_WINDOW_SECONDS,
         ).first()
         if admitted is None:
-            return 429, {"error": "job budget exhausted"}
+            return 429, {"error": "job rate limit exceeded"}
         await job_submitted.publish({
             "id": job_id, "job_text": job["text"], "mode": job["mode"],
             "delay_ms": job["delay_ms"], "log_count": job["log_count"],
@@ -292,6 +307,8 @@ async def app(scope, receive, send):
             logs.exception("request failed")
             status, value = 500, {"error": "internal error"}
         body = b"" if value is None else json.dumps(value).encode("utf-8")
+        if status == 429:
+            headers.append((b"retry-after", str(JOB_WINDOW_SECONDS).encode("ascii")))
     await send({
         "type": "http.response.start", "status": status,
         "headers": headers,

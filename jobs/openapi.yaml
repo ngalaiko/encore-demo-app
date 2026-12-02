@@ -23,7 +23,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Identity' }
         '400': { description: Invalid job or JSON; body limited to 16KiB }
-        '429': { description: Environment admission budget exhausted (128 jobs; no refill) }
+        '429': { $ref: '#/components/responses/JobRateLimited' }
         '500': { description: Internal error; a committed job may remain queued if publishing fails }
   /jobs/{id}:
     get:
@@ -58,7 +58,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Identity' }
         '400': { description: Invalid submission }
-        '429': { description: Environment admission budget exhausted }
+        '429': { $ref: '#/components/responses/JobRateLimited' }
         '500': { description: Internal error }
   /internal/demo/database-error:
     post:
@@ -144,6 +144,12 @@ paths:
               schema: { type: string }
 components:
   responses:
+    JobRateLimited:
+      description: Environment job submission rate limit exceeded (30 jobs per 60-second window)
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema: { type: integer, example: 60 }
     RedactionFixture:
       description: Fixed synthetic redaction fixture
       content:

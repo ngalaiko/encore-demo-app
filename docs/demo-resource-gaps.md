@@ -15,4 +15,4 @@ The demo already has a public OpenAPI gateway, PostgreSQL, two Pub/Sub topics an
 
 Request Context and traced service-to-service HTTP are also absent. They are separate coverage targets, not new backing infrastructure ([Python propagation fixture](../../../encoredev/v2-encore/tests/py/reqctx-propagation/)).
 
-Run the existing normal round trip in CI alongside the boot check first. Then add metrics for observability coverage or a private bucket for a new infrastructure path. Use an isolated test environment: the demo's 128-job admission budget does not refill ([README](../README.md)). The v2 checkout is the reference; installed beta and staging support for additions were not verified.
+Run the existing normal round trip in CI alongside the boot check first. Then add metrics for observability coverage or a private bucket for a new infrastructure path. Use an isolated test environment so CI does not share the demo's [job submission rate limit](../README.md). The v2 checkout is the reference; installed beta and staging support for additions were not verified.

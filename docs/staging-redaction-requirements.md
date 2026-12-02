@@ -10,7 +10,7 @@ Source baseline: local `v2-encore` checkout at `c90c1ef67cc5`. These are require
 
 ## Demo mapping and acceptance criteria
 
-Use a short, unique synthetic text with a known word count greater than one, so processing the `[REDACTED]` marker would produce a different count. One successful public submission plus polling covers both topics without spending additional slots in the [128-job nonrefilling budget](../README.md). Use the returned job ID and publish/delivery links to correlate evidence.
+Use a short, unique synthetic text with a known word count greater than one, so processing the `[REDACTED]` marker would produce a different count. One successful public submission plus polling covers both topics without additional submissions against the [job rate limit](../README.md). Use the returned job ID and publish/delivery links to correlate evidence.
 
 | Surface | Pass condition |
 | --- | --- |

@@ -105,6 +105,27 @@ def test_submit_publishes_job_text(monkeypatch, path, options):
     })
 
 
+def test_job_submission_limit_refills(monkeypatch):
+    publish = AsyncMock()
+    monkeypatch.setattr(main, "job_submitted", SimpleNamespace(publish=publish))
+    payload = json.dumps(VALID).encode()
+
+    for _ in range(29):
+        assert request("/jobs", "POST", payload)[0] == 202
+    assert request("/internal/demo/jobs", "POST", payload)[0] == 202
+
+    status, headers, _ = request("/jobs", "POST", payload)
+    assert status == 429
+    assert 1 <= int(headers[b"retry-after"]) <= 60
+    assert publish.await_count == 30
+
+    asyncio.run(main.jobs.exec(
+        "UPDATE admission_budget SET window_started_at = now() - interval '61 seconds'",
+    ))
+    assert request("/jobs", "POST", payload)[0] == 202
+    assert publish.await_count == 31
+
+
 def test_invalid_read_id():
     assert request("/jobs/bad id")[0] == 400
 

@@ -25,8 +25,11 @@ whitespace-only text yields zero. Text is limited to 4096 UTF-8 bytes without
 NUL, and the JSON request is limited to 16KiB. Responses never include the
 original text.
 
-Each environment admits 128 jobs without refill, then returns 429. A publish
-failure can leave an admitted job queued for reconciliation.
+Each environment admits 30 new jobs per 60-second window, shared by public
+and private job submissions. The window starts with the first submission
+after the previous window expires. Excess submissions return 429 with
+`Retry-After: 60`. Polling does not count toward the limit. A publish failure
+can leave an admitted job queued for reconciliation.
 
 ## Processing and demo controls
 
