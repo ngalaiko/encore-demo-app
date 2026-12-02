@@ -42,6 +42,22 @@ paths:
         '400': { description: Invalid ID }
         '404': { description: Job not found }
         '500': { description: Internal error }
+  /webhooks/payment:
+    post:
+      operationId: acknowledgePaymentProbe
+      responses:
+        '200': { description: Synthetic webhook acknowledged; no payment is processed }
+  /webhooks/payment/analysis:
+    post:
+      operationId: analyzePaymentProbe
+      responses:
+        '202':
+          description: Synthetic analysis stored and published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Identity' }
+        '429': { $ref: '#/components/responses/JobRateLimited' }
+        '503': { description: Worker is unavailable }
   /internal/demo/jobs:
     post:
       operationId: submitDemoJob

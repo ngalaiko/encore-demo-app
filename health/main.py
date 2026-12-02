@@ -4,7 +4,20 @@ import asyncio
 
 import encore
 import httpx
+from encore import logs, pubsub
 from encore.services import httpx as services
+
+
+job_submitted = pubsub.Topic.named("job-submitted")
+
+
+async def observe_submission(message: pubsub.Message[dict]) -> None:
+    logs.info("job submission observed", job_id=message.data["id"], message_id=message.id)
+
+
+submission_observer = pubsub.Subscription[dict](
+    job_submitted, "observe-job", handler=observe_submission,
+)
 
 
 async def ready(client: httpx.AsyncClient) -> bool:

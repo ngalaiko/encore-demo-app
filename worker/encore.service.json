@@ -2,5 +2,6 @@
   "name": "worker",
   "lang": "python",
   "build": { "docker": { "base_image": "python:3.14-slim-trixie" } },
+  "workers": { "analysis": { "module": "analysis_worker" } },
   "api": { "specs": [{ "type": "openapi", "spec": "openapi.yaml" }] }
 }

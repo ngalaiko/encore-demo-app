@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 
 import main
@@ -103,6 +104,47 @@ def test_submit_publishes_job_text(monkeypatch, path, options):
         "id": body["id"], "job_text": "hello λ", "mode": "normal",
         "delay_ms": 0, "log_count": 3, **options,
     })
+
+
+def test_webhook_acknowledges_without_publishing(monkeypatch):
+    publish = AsyncMock()
+    monkeypatch.setattr(main, "job_submitted", SimpleNamespace(publish=publish))
+    assert request("/webhooks/payment", "POST")[::2] == (200, None)
+    publish.assert_not_awaited()
+
+
+@pytest.mark.parametrize("worker_status,admitted,expected", [
+    (204, True, 202), (204, False, 429), (503, False, 503),
+])
+def test_webhook_analysis(monkeypatch, worker_status, admitted, expected):
+    def respond(req):
+        assert (req.method, req.url.path) == ("GET", "/healthz")
+        return httpx.Response(worker_status)
+
+    client = Mock(return_value=httpx.AsyncClient(
+        base_url="http://worker", transport=httpx.MockTransport(respond),
+    ))
+    query = Mock(return_value=SimpleNamespace(first=AsyncMock(
+        return_value={"id": "stored"} if admitted else None,
+    )))
+    publish = AsyncMock()
+    monkeypatch.setattr(main.services, "client", client)
+    monkeypatch.setattr(main, "jobs", SimpleNamespace(query=query))
+    monkeypatch.setattr(main, "job_submitted", SimpleNamespace(publish=publish))
+
+    status, _, body = request("/webhooks/payment/analysis", "POST", b"ignored")
+    assert status == expected
+    client.assert_called_once_with("worker", timeout=5.0)
+    if worker_status != 204:
+        query.assert_not_called()
+    if admitted:
+        assert query.call_args.args[1:3] == (body["id"], "synthetic webhook analysis")
+        publish.assert_awaited_once_with({
+            "id": body["id"], "job_text": "synthetic webhook analysis",
+            "mode": "normal", "delay_ms": 0, "log_count": 3,
+        })
+    else:
+        publish.assert_not_awaited()
 
 
 def test_job_submission_limit_refills(monkeypatch):

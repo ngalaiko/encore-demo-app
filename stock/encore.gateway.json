@@ -1,0 +1,7 @@
+{
+  "name": "stock",
+  "expose": [
+    { "service": "jobs", "path": "/webhooks/payment" },
+    { "service": "jobs", "path": "/webhooks/payment/analysis" }
+  ]
+}

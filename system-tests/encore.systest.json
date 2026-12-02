@@ -1,0 +1,7 @@
+{
+  "name": "trace-flows",
+  "lang": "python",
+  "clients": ["jobs"],
+  "gateways": [],
+  "test": { "type": "custom", "cmd": ["uv", "run", "--project", "../jobs", "python", "-m", "pytest", "-q"] }
+}

@@ -2,7 +2,7 @@
 name = "encore-demo-jobs"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = ["encore-dev"]
+dependencies = ["encore-dev[httpx]"]
 
 [dependency-groups]
 dev = ["pytest"]

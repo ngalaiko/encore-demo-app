@@ -7,7 +7,9 @@ import uuid
 from typing import Annotated, TypedDict
 
 import encore
-from encore import EncoreError, Sensitive, cron, logs, metrics, pubsub
+import httpx
+from encore import EncoreError, Sensitive, cron, logs, metrics, pubsub, tracing
+from encore.services import httpx as services
 from encore.storage import postgres, redis
 
 class JobSubmitted(TypedDict):
@@ -204,11 +206,25 @@ async def handle(scope, receive):
         async with jobs.begin() as tx:
             await tx.exec("SELECT 1 / 0")
 
-    if method == "POST" and path in ("/jobs", "/internal/demo/jobs"):
-        try:
-            job = await read_submission(receive, demo=path == "/internal/demo/jobs")
-        except ValueError:
-            return 400, {"error": "invalid submission"}
+    if method == "POST" and path == "/webhooks/payment":
+        return 200, None
+    if method == "POST" and path in ("/jobs", "/internal/demo/jobs", "/webhooks/payment/analysis"):
+        if path == "/webhooks/payment/analysis":
+            try:
+                with tracing.tracer_provider().get_tracer("demo.jobs").start_as_current_span("check worker"):
+                    async with services.client("worker", timeout=5.0) as worker:
+                        response = await worker.get("/healthz")
+                        response.raise_for_status()
+            except httpx.HTTPError:
+                return 503, {"error": "worker unavailable"}
+            if response.status_code != 204:
+                return 503, {"error": "worker unavailable"}
+            job = {"text": "synthetic webhook analysis", "mode": "normal", "delay_ms": 0, "log_count": 3}
+        else:
+            try:
+                job = await read_submission(receive, demo=path == "/internal/demo/jobs")
+            except ValueError:
+                return 400, {"error": "invalid submission"}
         job_id = uuid.uuid4().hex
         admitted = await jobs.query(
             """WITH budget AS (

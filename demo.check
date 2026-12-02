@@ -1,1 +1,3 @@
-curl /status --fail-with-body
+curl /status -H "Host: api.localhost"
+curl /webhooks/payment -H "Host: api.localhost" -X POST
+curl /webhooks/payment -H "Host: stock.localhost" -X POST

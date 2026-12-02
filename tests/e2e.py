@@ -14,7 +14,7 @@ DEV_HOST = "staging-encore-demo-app-7bm2.encr.app"
 
 def checked_base(value):
     url = urllib.parse.urlsplit(value)
-    local = url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
+    local = url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "api.localhost")
     owned = url.scheme == "https" and url.hostname == DEV_HOST and url.port in (None, 443)
     allowed_paths = ("", "/", "/api", "/api/") if local else ("", "/")
     if not (local or owned) or url.username or url.password or url.query or url.fragment or url.path not in allowed_paths:
@@ -45,8 +45,14 @@ def request(base, path, method="GET", body=None):
         return response.status, value
 
 
-def successful_round_trip(base):
-    code, body = request(base, "/jobs", "POST", {"text": "one two\nλ\u00a0雪"})
+def successful_round_trip(base, *, webhook=False):
+    if webhook:
+        assert request(base, "/webhooks/payment", "POST") == (200, None)
+        code, body = request(base, "/webhooks/payment/analysis", "POST")
+        word_count = 3
+    else:
+        code, body = request(base, "/jobs", "POST", {"text": "one two\nλ\u00a0雪"})
+        word_count = 4
     assert code == 202, f"submit: expected HTTP202, got {code}: {body!r}"
     job_id = body["id"]
     assert len(job_id) == 32 and set(body) == {"id"}, f"submit identity: {body!r}"
@@ -56,7 +62,7 @@ def successful_round_trip(base):
         assert code == 200, f"read: expected HTTP200, got {code}: {body!r}"
         assert body["id"] == job_id, f"read identity: {body!r}"
         if body["status"] == "completed":
-            assert body == {"id": job_id, "status": "completed", "result": {"word_count": 4}}, body
+            assert body == {"id": job_id, "status": "completed", "result": {"word_count": word_count}}, body
             print(json.dumps({"case": "successful_round_trip", "result": "pass", "id": job_id}))
             return
         assert set(body) == {"id", "status"} and body["status"] in ("queued", "processing"), body
@@ -67,10 +73,11 @@ def successful_round_trip(base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True, type=checked_base)
+    parser.add_argument("--webhook", action="store_true", help="run the mixed trace flow instead of /jobs")
     args = parser.parse_args()
     code, body = request(args.base_url, "/status")
     assert (code, body) == (204, None), (code, body)
-    successful_round_trip(args.base_url)
+    successful_round_trip(args.base_url, webhook=args.webhook)
 
 
 if __name__ == "__main__":
