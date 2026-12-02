@@ -29,55 +29,78 @@ admission limit. Neither webhook takes payment data. Capture
 `x-encore-trace-id` when returned, and follow Pub/Sub links in the trace
 viewer. Correlate deliveries using job ID and message ID in the logs.
 
-## Scripts
+## Run a trace example
 
 ```sh
 scripts/examples/local/run --list
-scripts/examples/local/local-gateway
-scripts/examples/local/system-test
-
+scripts/examples/local/daemon-jobs-to-worker
 scripts/examples/cloud/run --list
-scripts/examples/cloud/public-colocated
-scripts/examples/cloud/call-separated
-scripts/examples/cloud/mixed
+scripts/examples/cloud/webhook-check-worker-and-publish
 ```
 
+Use `--help` on any named command to see what it does and what it needs.
 `local/` targets the local run and dashboard; `cloud/` defaults to staging
-and Encore Cloud. HTTP commands check the expected status and print the
-trace URL without retrying mutations. Override `TRACE_API_URL`, `TRACE_STOCK_URL`, `TRACE_ENV`,
-`TRACE_DASHBOARD_URL`, or `TRACE_URL_TEMPLATE` (with `{trace_id}`) for a
-different environment or trace viewer. Links can precede ingestion.
-For publish and mixed flows, follow delivery links from the producer trace.
+and Encore Cloud. Start `encore run` before using the local HTTP commands.
+Override gateway addresses with `TRACE_API_URL` and `TRACE_STOCK_URL`.
+Use `TRACE_ENV` for the Cloud link's environment, `TRACE_DASHBOARD_URL`
+for the local dashboard, or `TRACE_URL_TEMPLATE` (with `{trace_id}`) for
+another viewer.
+
+Commands print trace links on stdout. A link can precede ingestion.
+For publish and mixed flows, this is the initiating trace; follow its
+Pub/Sub links for delivery traces. Both commands enqueue an analysis job
+and count against the normal admission limit.
+
+**Built-in** commands run directly. **Driver** commands require
+`--driver /path/to/fixture`. The executable receives the command name and
+must trigger the actual operation and print one trace ID per line. Keep
+diagnostics on stderr. These commands do not substitute another request.
+
+### Local commands
+
+Names are relative to `scripts/examples/local/`.
+
+| Command | Spec | Run with | What to look for |
+| --- | --- | --- | --- |
+| `daemon-gateway-to-jobs` | 7 | Built-in | Look for daemon ingress, gateway middleware, and the jobs handler. No job is created. |
+| `daemon-jobs-to-worker` | 8 | Built-in | Inspect the private dispatch under the `check worker` span. |
+| `workspace-reconcile-jobs` | 10 | Driver | Look for daemon dispatch without public gateway ingress. |
+| `trigger-reconcile-cron` | 9 | Built-in | Runs `encore cron trigger reconcile-jobs`; may republish stale jobs. |
+| `exec-count-jobs` | 14 | Built-in | Look for an exec process span with a PostgreSQL child. Read-only. |
+| `system-test-reconcile-jobs` | 14 | Built-in | Runs the `trace-flows` suite; the test process calls private reconciliation through the daemon. |
+| `publish-without-request` | 11 | Driver | Look for a producer span with no HTTP server parent. |
+
+### Cloud commands
+
+Names are relative to `scripts/examples/cloud/`.
+
+| Command | Spec | Run with | What to look for |
+| --- | --- | --- | --- |
+| `stock-webhook-same-container` | 1 | Built-in | `POST /webhooks/payment` → `jobs`. Compare container IDs; this shape requires stock and jobs on the same supervisor. |
+| `stock-webhook-cross-container` | 2 | Built-in | `POST /webhooks/payment/remote` → `health`. Look for a destination dispatch pair. |
+| `health-to-worker-same-container` | 3 | Built-in | `POST /webhooks/payment/local-check`. The `health → worker` hop should stay within `processing`. |
+| `jobs-to-worker-cross-container` | 4 | Built-in | `POST /webhooks/payment/remote-check`. Look for source egress and destination dispatch on the `jobs → worker` hop. |
+| `python-gateway-webhook` | 5 | Built-in | `POST /webhooks/payment`. Look for the request hook (`demo.gateway=api`) and forwarding to jobs. No job is created. |
+| `relay-to-remote-stock-gateway` | 6 | Relay URL | Set `TRACE_RELAY_URL` to an ingress that relays to stock; expect relay spans before the destination routes. A direct stock URL does not exercise a relay. |
+| `platform-trigger-reconcile-cron` | 9 | Driver | Look for authenticated direct dispatch and cron metadata. May republish stale jobs. |
+| `platform-relay-reconcile-cron` | 9 | Driver | Look for a non-owning supervisor forwarding the cron request to jobs. |
+| `platform-call-reconcile-endpoint` | 9 | Driver | Look for verified dispatch without a public gateway or cron metadata. |
+| `submit-job-and-publish` | 11 | Built-in | `POST /jobs` creates a synthetic analysis job. The link opens the HTTP request trace containing the producer. |
+| `deliver-job-to-worker-via-push` | 11 | Driver | Look for broker HTTP receipt and the supervisor’s Unix-socket handoff to `worker.analysis`. |
+| `deliver-job-to-worker-via-pull` | 11 | Driver | The worker’s consumer starts the trace; there is no push receipt or handoff. |
+| `retry-failed-job-delivery` | 11 | Driver | Look for two attempts linked to the same publish. The private retry-once control commits the attempt before it fails. |
+| `fan-out-job-to-two-subscribers` | 11 | Driver | Compare `process-job` and `observe-job`; ignore the later `job-completed` hop. |
+| `publish-probe-message-batch` | 11 | Driver | The private batch probe publishes two messages from one SDK operation. |
+| `deliver-message-without-producer-context` | 11 | Driver | Use a broker-native publish to the isolated redaction-probe topic. The delivery has no producer link. |
+| `webhook-check-worker-and-publish` | 12 | Built-in | `POST /webhooks/payment/analysis` checks worker and creates a synthetic job. Follow the published message to the separate delivery traces. |
+| `reject-unmatched-gateway-route` | 13 | Built-in | `POST /not-a-route` returns 404. There should be no forwarding span. |
+| `reject-unknown-gateway-host` | 13 | Driver | The request must reach the supervisor; an upstream ingress rejection produces no Encore trace. |
+| `reject-unauthenticated-service-call` | 13 | Driver | Exercise service dispatch only at an isolated supervisor boundary. A public gateway’s 404 is not this case. |
+| `retry-after-forward-connection-failure` | 13 | Driver | Requires a runtime that retries forwarding and a controlled transient connection failure. An application HTTP 500 is not this case. |
 
 The two image groups are `edge` (`api`, `jobs`) and `processing`
-(`health`, `worker`). The stock gateway must enter through `edge`.
-The services in the groups use different Python base images so a deployer
-that groups by base image also keeps the two groups apart.
-
-Platform, broker, workspace and failure variants without a built-in driver
-accept `--driver /path/to/fixture`. The executable receives the flow name and
-must trigger the real operation and write its exact trace ID (or IDs for
-linked deliveries), one per line. Keep diagnostics on stderr. These commands
-fail rather than substituting an unrelated request.
-
-## Scenario matrix
-
-| Example | Trigger and placement | What to check |
-| --- | --- | --- |
-| 1. Public, same container | POST the plain webhook to `stock`, with `stock` and `jobs` on the same supervisor. | Ingress → forward → jobs handler; same container ID, different process identities. |
-| 2. Public, separate containers | POST `/webhooks/payment/remote` to `stock`; it forwards to `health` in the processing image. | Destination dispatch pair between gateway forwarding and jobs. Destination dispatch does not select a gateway. |
-| 3. Service call, same container | Run `call-colocated`: `health` calls its colocated `worker`. | Under `check worker`, inspect the private `GET /healthz` call: source egress only. |
-| 4. Service call, separate containers | Run `call-separated`: `jobs` calls `worker` in the processing image. | Source egress → remote dispatch → worker handler. |
-| 5. Custom gateway | POST the plain webhook to `api`. Colocate `api` and `jobs` for the shortest path. | The Python gateway runs its request hook (`demo.gateway=api`) and forwards; the jobs handler is a different process. |
-| 6. Remote gateway relay | Route the public `stock` host to a supervisor that does not host `stock`; place `stock` with `jobs` on the destination. | Relay on the ingress supervisor, then built-in gateway routing on the destination. Pointing DNS directly at the destination does not exercise a relay. |
-| 7. Local public gateway | `encore run`, then POST the plain webhook to the printed gateway URL. | Local daemon proxy, then gateway and jobs according to the selected gateway. |
-| 8. Local service call | In that run, POST the analysis webhook. | Private worker call through the run proxy. |
-| 9. Platform / cron | Let deployed `reconcile-jobs` run, or use the platform's authenticated cron trigger. For the relay variant, route the platform's request to a non-owning supervisor. | Private `POST /internal/reconcile`; cron trigger metadata, no public gateway. Relay coverage depends on platform routing and runtime instrumentation. |
-| 10. Workspace call | Run locally, open the workspace request editor, select service `jobs` and invoke `POST /internal/reconcile` directly. | Daemon dispatch without public gateway ingress. |
-| 11. Pub/Sub | See below. | Producer, worker delivery and SQL, retry, and independent fan-out. |
-| 12. Mixed | POST the analysis webhook to `stock`; colocate `stock` and `jobs`, split `worker`. | Inspect private HTTP/SQL and publish in the request trace, then the separate delivery traces. The Python HTTP adapter propagates context; an SDK CLIENT span depends on the SDK build. |
-| 13. Rejected / failed | POST an absent route on a known gateway. For other branches see below. | No forward on rejection; failed transport attempt has no downstream server span. |
-| 14. Exec / tests | Run the local commands below. | Exec has app identity and a PostgreSQL child; system-test driver calls the daemon proxy. Service-local tests do not represent deployed requests. |
+(`health`, `worker`). The stock gateway must enter through `edge` to
+demonstrate both stock webhook placements.
 
 Placement is controlled by the deployer, not by these service manifests.
 Use separate rollouts or environments for incompatible placements. If the
@@ -108,15 +131,8 @@ resources, not from the URL or service name alone.
 
 ### Rejection and transport retry
 
-Use a known gateway for `POST /not-a-route` (404), and a test ingress
-that passes an unmapped Host through to the supervisor for the unknown-host
-case. An ingress that rejects the host first produces no Encore trace.
-Test unauthenticated dispatch only at an isolated supervisor boundary;
-a public gateway rejecting an absent route does not test service dispatch.
-For the failed-then-successful forward, use a test rollout with controlled
-backend availability and a runtime that retries forwarding; an app handler
-returning 500 does not create that trace. Check health and allowed CORS
-preflight separately for absence of request spans, subject to runtime support.
+Check platform health and allowed CORS preflight separately for absence
+of request spans, subject to runtime support.
 
 ### Local drivers
 

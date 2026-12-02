@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Trigger a demo trace and print its URL."""
 
+from __future__ import annotations
+
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -15,36 +18,143 @@ import urllib.request
 APP = "encore-demo-app-7bm2"
 ROOT = Path(__file__).resolve().parents[2]
 WEBHOOK = "/webhooks/payment"
-HTTP = {
-    "public-colocated": ("stock", WEBHOOK, 200),
-    "public-separated": ("stock", WEBHOOK + "/remote", 200),
-    "call-colocated": ("api", WEBHOOK + "/local-check", 200),
-    "call-separated": ("api", WEBHOOK + "/remote-check", 200),
-    "custom-gateway": ("api", WEBHOOK, 200),
-    "gateway-relay": ("relay", WEBHOOK, 200),
-    "local-gateway": ("api", WEBHOOK, 200),
-    "local-call": ("api", WEBHOOK + "/remote-check", 200),
-    "publish": ("api", "/jobs", 202),
-    "mixed": ("stock", WEBHOOK + "/analysis", 202),
-    "route-not-found": ("api", "/not-a-route", 404),
+
+
+@dataclass(frozen=True)
+class Request:
+    gateway: str
+    path: str
+    status: int
+    body: dict[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class Flow:
+    summary: str
+    request: Request | None = None
+    command: tuple[str, ...] = ()
+    fixture: str = ""
+
+
+LOCAL = {
+    "daemon-gateway-to-jobs": Flow(
+        "POST the synthetic payment webhook through the local daemon and Python gateway.",
+        request=Request("api", WEBHOOK, 200),
+    ),
+    "daemon-jobs-to-worker": Flow(
+        "Trigger jobs → worker GET /healthz through the local run proxy.",
+        request=Request("api", WEBHOOK + "/remote-check", 200),
+    ),
+    "workspace-reconcile-jobs": Flow(
+        "Invoke the private reconciliation endpoint from the workspace request editor.",
+        fixture="a workspace request-editor driver",
+    ),
+    "trigger-reconcile-cron": Flow(
+        "Manually trigger the local reconcile-jobs cron; local Encore does not schedule it.",
+        command=("cron", "trigger", "reconcile-jobs"),
+    ),
+    "exec-count-jobs": Flow(
+        "Run a one-off SELECT count(*) against the local jobs database.",
+        command=(
+            "exec", "uv", "run", "--project", "jobs", "python", "system-tests/trace_exec.py", "query",
+        ),
+    ),
+    "system-test-reconcile-jobs": Flow(
+        "Run the system test that calls private reconciliation through the daemon.",
+        command=("test", "--services", "trace-flows"),
+    ),
+    "publish-without-request": Flow(
+        "Publish a synthetic probe without an incoming HTTP request and locate its producer trace.",
+        fixture="a standalone SDK publish and producer-trace lookup driver",
+    ),
 }
-LOCAL = {"local-gateway", "local-call", "workspace-call", "cron-local", "exec", "system-test", "publish-standalone"}
-FIXTURE = {
-    "cron": "authenticated platform cron trigger with its trace ID",
-    "cron-relay": "authenticated platform cron trigger routed through a non-owning supervisor",
-    "platform-call": "authenticated platform call without cron metadata",
-    "workspace-call": "workspace request-editor call to jobs POST /internal/reconcile",
-    "publish-standalone": "standalone SDK publish and lookup of its producer trace",
-    "pubsub-push": "push broker delivery of process-job",
-    "pubsub-pull": "pull broker delivery of process-job",
-    "pubsub-retry": "private retry-once job submission and redelivery",
-    "pubsub-fanout": "independent observe-job delivery",
-    "pubsub-batch": "private redaction-probe batch publish",
-    "pubsub-external": "broker-native publish without trace metadata",
-    "unknown-host": "test ingress that forwards an unmapped Host to Encore",
-    "unverified-call": "unauthenticated private dispatch at an isolated supervisor boundary",
-    "forward-retry": "isolated test deployment with a controlled transient forwarding failure",
+CLOUD = {
+    "stock-webhook-same-container": Flow(
+        "POST through stock to jobs; stock and jobs must share a container.",
+        request=Request("stock", WEBHOOK, 200),
+    ),
+    "stock-webhook-cross-container": Flow(
+        "POST through stock to health in the processing container.",
+        request=Request("stock", WEBHOOK + "/remote", 200),
+    ),
+    "health-to-worker-same-container": Flow(
+        "Trigger health → worker GET /healthz within the processing container.",
+        request=Request("api", WEBHOOK + "/local-check", 200),
+    ),
+    "jobs-to-worker-cross-container": Flow(
+        "Trigger jobs → worker GET /healthz from the edge container to processing.",
+        request=Request("api", WEBHOOK + "/remote-check", 200),
+    ),
+    "python-gateway-webhook": Flow(
+        "POST through Python gateway middleware to the jobs webhook; no job is created.",
+        request=Request("api", WEBHOOK, 200),
+    ),
+    "relay-to-remote-stock-gateway": Flow(
+        "POST to an ingress that relays requests to stock on another supervisor.",
+        request=Request("relay", WEBHOOK, 200),
+    ),
+    "platform-trigger-reconcile-cron": Flow(
+        "Trigger reconciliation as an authenticated platform cron invocation.",
+        fixture="an authenticated platform cron driver",
+    ),
+    "platform-relay-reconcile-cron": Flow(
+        "Trigger platform cron through a supervisor that does not host jobs.",
+        fixture="a platform cron relay driver",
+    ),
+    "platform-call-reconcile-endpoint": Flow(
+        "Call the private reconciliation endpoint as the platform, without cron metadata.",
+        fixture="an authenticated platform call driver",
+    ),
+    "submit-job-and-publish": Flow(
+        "POST synthetic text to /jobs and return the request trace containing the job-submitted publish.",
+        request=Request("api", "/jobs", 202, {"text": "synthetic trace example"}),
+    ),
+    "deliver-job-to-worker-via-push": Flow(
+        "Capture the broker HTTP receipt, supervisor handoff, and Worker consumer trace.",
+        fixture="a push-configured subscription and trace lookup driver",
+    ),
+    "deliver-job-to-worker-via-pull": Flow(
+        "Capture a consumer-rooted trace for a Worker pulling job-submitted from the broker.",
+        fixture="a pull-configured subscription and trace lookup driver",
+    ),
+    "retry-failed-job-delivery": Flow(
+        "Submit a retry-once job and capture its failed delivery and redelivery.",
+        fixture="a private job submission and redelivery driver",
+    ),
+    "fan-out-job-to-two-subscribers": Flow(
+        "Capture process-job and observe-job consuming the same job-submitted message.",
+        fixture="a fan-out delivery trace lookup driver",
+    ),
+    "publish-probe-message-batch": Flow(
+        "Publish two synthetic redaction probes in one SDK operation.",
+        fixture="a private batch publish driver",
+    ),
+    "deliver-message-without-producer-context": Flow(
+        "Publish directly to the broker and capture a delivery without a producer trace link.",
+        fixture="a broker-native publish and delivery trace lookup driver",
+    ),
+    "webhook-check-worker-and-publish": Flow(
+        "POST through stock, check worker over private HTTP, and publish a synthetic job.",
+        request=Request("stock", WEBHOOK + "/analysis", 202),
+    ),
+    "reject-unmatched-gateway-route": Flow(
+        "POST an absent route on a known gateway; expect HTTP 404 without a forward.",
+        request=Request("api", "/not-a-route", 404),
+    ),
+    "reject-unknown-gateway-host": Flow(
+        "Capture a supervisor rejecting a request for an unknown gateway host.",
+        fixture="an isolated ingress that forwards an unmapped Host to Encore",
+    ),
+    "reject-unauthenticated-service-call": Flow(
+        "Capture rejection of unauthenticated service dispatch at an isolated supervisor.",
+        fixture="an isolated supervisor dispatch fixture",
+    ),
+    "retry-after-forward-connection-failure": Flow(
+        "Capture a failed forwarding attempt followed by a successful retry.",
+        fixture="an isolated deployment with controlled backend availability and forwarding retry support",
+    ),
 }
+
 TRACE = re.compile(r"[0-9a-f]{32}")
 
 
@@ -73,8 +183,8 @@ def validate_id(value):
     return value
 
 
-def http_probe(flow, local):
-    gateway, path, expected = HTTP[flow]
+def http_probe(probe, local):
+    gateway, path, expected = probe.gateway, probe.path, probe.status
     key = f"TRACE_{gateway.upper()}_URL"
     default = {
         "api": "http://api.localhost:4000" if local else f"https://staging-{APP}.encr.app",
@@ -86,7 +196,7 @@ def http_probe(flow, local):
     url = urllib.parse.urlsplit(base)
     if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password or url.query or url.fragment:
         raise ValueError(f"invalid base URL in {key}")
-    body = json.dumps({"text": "synthetic trace example"}).encode() if flow == "publish" else None
+    body = json.dumps(probe.body).encode() if probe.body is not None else None
     req = urllib.request.Request(
         base.rstrip("/") + path, method="POST", data=body,
         headers={"User-Agent": "encore-demo-e2e/1.0"},
@@ -121,33 +231,39 @@ def main():
     if group not in {"local", "cloud"}:
         parser.error("use local/run or cloud/run")
     local = group == "local"
-    flows = sorted(LOCAL if local else (set(HTTP) | set(FIXTURE)) - LOCAL)
+    flows = LOCAL if local else CLOUD
     if entry.name == "run":
-        parser.add_argument("flow", nargs="?", choices=flows)
+        parser.add_argument("flow", nargs="?", metavar="FLOW", help="flow name; see --list")
     else:
+        if entry.name not in flows:
+            parser.error("unknown flow; use run --list")
+        flow = flows[entry.name]
+        parser.description = flow.summary
+        if flow.fixture:
+            parser.epilog = f"Requires --driver with {flow.fixture}."
         parser.set_defaults(flow=entry.name)
     parser.add_argument("--list", action="store_true", help=f"list the {group} flows")
     parser.add_argument("--driver", help="fixture executable; writes one trace ID per stdout line")
     args = parser.parse_args()
     if args.list:
-        print(*flows, sep="\n")
+        width = max(map(len, flows))
+        for name, flow in flows.items():
+            label = " [driver required]" if flow.fixture else ""
+            print(f"{name:<{width}}  {flow.summary}{label}")
         return 0
     if args.flow not in flows:
-        parser.error("choose a flow or use --list")
-    encore = os.getenv("ENCORE_BIN", "encore")
+        parser.error("choose a flow from this target's --list")
+    flow = flows[args.flow]
     try:
         if args.driver:
             ids = run_command([str(Path(args.driver).resolve()), args.flow], bare=True)
-        elif args.flow in FIXTURE:
-            raise ValueError(f"requires {FIXTURE[args.flow]}; pass its executable with --driver")
-        elif args.flow == "cron-local":
-            ids = run_command([encore, "cron", "trigger", "reconcile-jobs"])
-        elif args.flow == "system-test":
-            ids = run_command([encore, "test", "--services", "trace-flows"])
-        elif args.flow == "exec":
-            ids = run_command([encore, "exec", "uv", "run", "--project", "jobs", "python", "system-tests/trace_exec.py", "query"])
+        elif flow.fixture:
+            raise ValueError(f"requires {flow.fixture}; pass its executable with --driver")
+        elif flow.request is not None:
+            ids = http_probe(flow.request, local)
         else:
-            ids = http_probe(args.flow, local)
+            encore = os.getenv("ENCORE_BIN", "encore")
+            ids = run_command([encore, *flow.command])
         if not ids:
             raise ValueError("driver did not return any trace IDs")
         for trace_id in ids:
