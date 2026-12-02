@@ -33,9 +33,9 @@ viewer. Correlate deliveries using job ID and message ID in the logs.
 
 ```sh
 scripts/examples/local/run --list
-scripts/examples/local/daemon-jobs-to-worker
+scripts/examples/local/daemon-service-to-service-call
 scripts/examples/cloud/run --list
-scripts/examples/cloud/webhook-check-worker-and-publish
+scripts/examples/cloud/webhook-service-call-and-publish
 ```
 
 Use `--help` on any named command to see what it does and what it needs.
@@ -62,12 +62,12 @@ Names are relative to `scripts/examples/local/`.
 
 | Command | Spec | Run with | What to look for |
 | --- | --- | --- | --- |
-| `daemon-gateway-to-jobs` | 7 | Built-in | Look for daemon ingress, gateway middleware, and the jobs handler. No job is created. |
-| `daemon-jobs-to-worker` | 8 | Built-in | Inspect the private dispatch under the `check worker` span. |
-| `workspace-reconcile-jobs` | 10 | Driver | Look for daemon dispatch without public gateway ingress. |
-| `trigger-reconcile-cron` | 9 | Built-in | Runs `encore cron trigger reconcile-jobs`; may republish stale jobs. |
-| `exec-count-jobs` | 14 | Built-in | Look for an exec process span with a PostgreSQL child. Read-only. |
-| `system-test-reconcile-jobs` | 14 | Built-in | Runs the `trace-flows` suite; the test process calls private reconciliation through the daemon. |
+| `daemon-public-webhook` | 7 | Built-in | Look for daemon ingress, gateway middleware, and the jobs handler. No job is created. |
+| `daemon-service-to-service-call` | 8 | Built-in | Inspect the private dispatch under the `check worker` span. |
+| `workspace-call-private-endpoint` | 10 | Driver | Look for daemon dispatch without public gateway ingress. |
+| `trigger-cron-manually` | 9 | Built-in | Runs `encore cron trigger reconcile-jobs`; may republish stale jobs. |
+| `exec-query-database` | 14 | Built-in | Look for an exec process span with a PostgreSQL child. Read-only. |
+| `system-test-call-private-endpoint` | 14 | Built-in | Runs the `trace-flows` suite; the test process calls private reconciliation through the daemon. |
 | `publish-without-request` | 11 | Driver | Look for a producer span with no HTTP server parent. |
 
 ### Cloud commands
@@ -76,23 +76,23 @@ Names are relative to `scripts/examples/cloud/`.
 
 | Command | Spec | Run with | What to look for |
 | --- | --- | --- | --- |
-| `stock-webhook-same-container` | 1 | Built-in | `POST /webhooks/payment` → `jobs`. Compare container IDs; this shape requires stock and jobs on the same supervisor. |
-| `stock-webhook-cross-container` | 2 | Built-in | `POST /webhooks/payment/remote` → `health`. Look for a destination dispatch pair. |
-| `health-to-worker-same-container` | 3 | Built-in | `POST /webhooks/payment/local-check`. The `health → worker` hop should stay within `processing`. |
-| `jobs-to-worker-cross-container` | 4 | Built-in | `POST /webhooks/payment/remote-check`. Look for source egress and destination dispatch on the `jobs → worker` hop. |
-| `python-gateway-webhook` | 5 | Built-in | `POST /webhooks/payment`. Look for the request hook (`demo.gateway=api`) and forwarding to jobs. No job is created. |
-| `relay-to-remote-stock-gateway` | 6 | Relay URL | Set `TRACE_RELAY_URL` to an ingress that relays to stock; expect relay spans before the destination routes. A direct stock URL does not exercise a relay. |
-| `platform-trigger-reconcile-cron` | 9 | Driver | Look for authenticated direct dispatch and cron metadata. May republish stale jobs. |
-| `platform-relay-reconcile-cron` | 9 | Driver | Look for a non-owning supervisor forwarding the cron request to jobs. |
-| `platform-call-reconcile-endpoint` | 9 | Driver | Look for verified dispatch without a public gateway or cron metadata. |
-| `submit-job-and-publish` | 11 | Built-in | `POST /jobs` creates a synthetic analysis job. The link opens the HTTP request trace containing the producer. |
-| `deliver-job-to-worker-via-push` | 11 | Driver | Look for broker HTTP receipt and the supervisor’s Unix-socket handoff to `worker.analysis`. |
-| `deliver-job-to-worker-via-pull` | 11 | Driver | The worker’s consumer starts the trace; there is no push receipt or handoff. |
-| `retry-failed-job-delivery` | 11 | Driver | Look for two attempts linked to the same publish. The private retry-once control commits the attempt before it fails. |
-| `fan-out-job-to-two-subscribers` | 11 | Driver | Compare `process-job` and `observe-job`; ignore the later `job-completed` hop. |
-| `publish-probe-message-batch` | 11 | Driver | The private batch probe publishes two messages from one SDK operation. |
+| `public-webhook-same-container` | 1 | Built-in | `POST /webhooks/payment` → `jobs`. Compare container IDs; this shape requires stock and jobs on the same supervisor. |
+| `public-webhook-cross-container` | 2 | Built-in | `POST /webhooks/payment/remote` → `health`. Look for a destination dispatch pair. |
+| `service-to-service-same-container` | 3 | Built-in | `POST /webhooks/payment/local-check`. The `health → worker` hop should stay within `processing`. |
+| `service-to-service-cross-container` | 4 | Built-in | `POST /webhooks/payment/remote-check`. Look for source egress and destination dispatch on the `jobs → worker` hop. |
+| `custom-gateway-webhook` | 5 | Built-in | `POST /webhooks/payment`. Look for the request hook (`demo.gateway=api`) and forwarding to jobs. No job is created. |
+| `gateway-relay-cross-container` | 6 | Relay URL | Set `TRACE_RELAY_URL` to an ingress that relays to stock; expect relay spans before the destination routes. A direct stock URL does not exercise a relay. |
+| `platform-cron-direct` | 9 | Driver | Look for authenticated direct dispatch and cron metadata. May republish stale jobs. |
+| `platform-cron-via-relay` | 9 | Driver | Look for a non-owning supervisor forwarding the cron request to jobs. |
+| `platform-call-private-endpoint` | 9 | Driver | Look for verified dispatch without a public gateway or cron metadata. |
+| `publish-from-http-request` | 11 | Built-in | `POST /jobs` creates a synthetic analysis job. The link opens the HTTP request trace containing the producer. |
+| `pubsub-push-to-worker` | 11 | Driver | Look for broker HTTP receipt and the supervisor’s Unix-socket handoff to `worker.analysis`. |
+| `pubsub-pull-by-worker` | 11 | Driver | The worker’s consumer starts the trace; there is no push receipt or handoff. |
+| `retry-failed-pubsub-delivery` | 11 | Driver | Look for two attempts linked to the same publish. The private retry-once control commits the attempt before it fails. |
+| `pubsub-fan-out-to-two-subscribers` | 11 | Driver | Compare `process-job` and `observe-job`; ignore the later `job-completed` hop. |
+| `pubsub-batch-publish` | 11 | Driver | The private batch probe publishes two messages from one SDK operation. |
 | `deliver-message-without-producer-context` | 11 | Driver | Use a broker-native publish to the isolated redaction-probe topic. The delivery has no producer link. |
-| `webhook-check-worker-and-publish` | 12 | Built-in | `POST /webhooks/payment/analysis` checks worker and creates a synthetic job. Follow the published message to the separate delivery traces. |
+| `webhook-service-call-and-publish` | 12 | Built-in | `POST /webhooks/payment/analysis` checks worker and creates a synthetic job. Follow the published message to the separate delivery traces. |
 | `reject-unmatched-gateway-route` | 13 | Built-in | `POST /not-a-route` returns 404. There should be no forwarding span. |
 | `reject-unknown-gateway-host` | 13 | Driver | The request must reach the supervisor; an upstream ingress rejection produces no Encore trace. |
 | `reject-unauthenticated-service-call` | 13 | Driver | Exercise service dispatch only at an isolated supervisor boundary. A public gateway’s 404 is not this case. |

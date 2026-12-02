@@ -37,29 +37,29 @@ class Flow:
 
 
 LOCAL = {
-    "daemon-gateway-to-jobs": Flow(
+    "daemon-public-webhook": Flow(
         "POST the synthetic payment webhook through the local daemon and Python gateway.",
         request=Request("api", WEBHOOK, 200),
     ),
-    "daemon-jobs-to-worker": Flow(
+    "daemon-service-to-service-call": Flow(
         "Trigger jobs → worker GET /healthz through the local run proxy.",
         request=Request("api", WEBHOOK + "/remote-check", 200),
     ),
-    "workspace-reconcile-jobs": Flow(
+    "workspace-call-private-endpoint": Flow(
         "Invoke the private reconciliation endpoint from the workspace request editor.",
         fixture="a workspace request-editor driver",
     ),
-    "trigger-reconcile-cron": Flow(
+    "trigger-cron-manually": Flow(
         "Manually trigger the local reconcile-jobs cron; local Encore does not schedule it.",
         command=("cron", "trigger", "reconcile-jobs"),
     ),
-    "exec-count-jobs": Flow(
+    "exec-query-database": Flow(
         "Run a one-off SELECT count(*) against the local jobs database.",
         command=(
             "exec", "uv", "run", "--project", "jobs", "python", "system-tests/trace_exec.py", "query",
         ),
     ),
-    "system-test-reconcile-jobs": Flow(
+    "system-test-call-private-endpoint": Flow(
         "Run the system test that calls private reconciliation through the daemon.",
         command=("test", "--services", "trace-flows"),
     ),
@@ -69,63 +69,63 @@ LOCAL = {
     ),
 }
 CLOUD = {
-    "stock-webhook-same-container": Flow(
+    "public-webhook-same-container": Flow(
         "POST through stock to jobs; stock and jobs must share a container.",
         request=Request("stock", WEBHOOK, 200),
     ),
-    "stock-webhook-cross-container": Flow(
+    "public-webhook-cross-container": Flow(
         "POST through stock to health in the processing container.",
         request=Request("stock", WEBHOOK + "/remote", 200),
     ),
-    "health-to-worker-same-container": Flow(
+    "service-to-service-same-container": Flow(
         "Trigger health → worker GET /healthz within the processing container.",
         request=Request("api", WEBHOOK + "/local-check", 200),
     ),
-    "jobs-to-worker-cross-container": Flow(
+    "service-to-service-cross-container": Flow(
         "Trigger jobs → worker GET /healthz from the edge container to processing.",
         request=Request("api", WEBHOOK + "/remote-check", 200),
     ),
-    "python-gateway-webhook": Flow(
+    "custom-gateway-webhook": Flow(
         "POST through Python gateway middleware to the jobs webhook; no job is created.",
         request=Request("api", WEBHOOK, 200),
     ),
-    "relay-to-remote-stock-gateway": Flow(
+    "gateway-relay-cross-container": Flow(
         "POST to an ingress that relays requests to stock on another supervisor.",
         request=Request("relay", WEBHOOK, 200),
     ),
-    "platform-trigger-reconcile-cron": Flow(
+    "platform-cron-direct": Flow(
         "Trigger reconciliation as an authenticated platform cron invocation.",
         fixture="an authenticated platform cron driver",
     ),
-    "platform-relay-reconcile-cron": Flow(
+    "platform-cron-via-relay": Flow(
         "Trigger platform cron through a supervisor that does not host jobs.",
         fixture="a platform cron relay driver",
     ),
-    "platform-call-reconcile-endpoint": Flow(
+    "platform-call-private-endpoint": Flow(
         "Call the private reconciliation endpoint as the platform, without cron metadata.",
         fixture="an authenticated platform call driver",
     ),
-    "submit-job-and-publish": Flow(
+    "publish-from-http-request": Flow(
         "POST synthetic text to /jobs and return the request trace containing the job-submitted publish.",
         request=Request("api", "/jobs", 202, {"text": "synthetic trace example"}),
     ),
-    "deliver-job-to-worker-via-push": Flow(
+    "pubsub-push-to-worker": Flow(
         "Capture the broker HTTP receipt, supervisor handoff, and Worker consumer trace.",
         fixture="a push-configured subscription and trace lookup driver",
     ),
-    "deliver-job-to-worker-via-pull": Flow(
+    "pubsub-pull-by-worker": Flow(
         "Capture a consumer-rooted trace for a Worker pulling job-submitted from the broker.",
         fixture="a pull-configured subscription and trace lookup driver",
     ),
-    "retry-failed-job-delivery": Flow(
+    "retry-failed-pubsub-delivery": Flow(
         "Submit a retry-once job and capture its failed delivery and redelivery.",
         fixture="a private job submission and redelivery driver",
     ),
-    "fan-out-job-to-two-subscribers": Flow(
+    "pubsub-fan-out-to-two-subscribers": Flow(
         "Capture process-job and observe-job consuming the same job-submitted message.",
         fixture="a fan-out delivery trace lookup driver",
     ),
-    "publish-probe-message-batch": Flow(
+    "pubsub-batch-publish": Flow(
         "Publish two synthetic redaction probes in one SDK operation.",
         fixture="a private batch publish driver",
     ),
@@ -133,7 +133,7 @@ CLOUD = {
         "Publish directly to the broker and capture a delivery without a producer trace link.",
         fixture="a broker-native publish and delivery trace lookup driver",
     ),
-    "webhook-check-worker-and-publish": Flow(
+    "webhook-service-call-and-publish": Flow(
         "POST through stock, check worker over private HTTP, and publish a synthetic job.",
         request=Request("stock", WEBHOOK + "/analysis", 202),
     ),
