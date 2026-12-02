@@ -33,12 +33,12 @@ viewer. Correlate deliveries using job ID and message ID in the logs.
 
 ```sh
 scripts/examples/local/run --list
-scripts/examples/local/daemon-service-to-service-call
+scripts/examples/local/run daemon-service-to-service-call
 scripts/examples/cloud/run --list
-scripts/examples/cloud/webhook-service-call-and-publish
+scripts/examples/cloud/run webhook-service-call-and-publish
 ```
 
-Use `--help` on any named command to see what it does and what it needs.
+Add `--describe` after the flow name to see what it does without running it.
 `local/` targets the local run and dashboard; `cloud/` defaults to staging
 and Encore Cloud. Start `encore run` before using the local HTTP commands.
 Override gateway addresses with `TRACE_API_URL` and `TRACE_STOCK_URL`.
@@ -58,7 +58,7 @@ diagnostics on stderr. These commands do not substitute another request.
 
 ### Local commands
 
-Names are relative to `scripts/examples/local/`.
+Pass the flow name to `scripts/examples/local/run`.
 
 | Command | Spec | Run with | What to look for |
 | --- | --- | --- | --- |
@@ -72,7 +72,7 @@ Names are relative to `scripts/examples/local/`.
 
 ### Cloud commands
 
-Names are relative to `scripts/examples/cloud/`.
+Pass the flow name to `scripts/examples/cloud/run`.
 
 | Command | Spec | Run with | What to look for |
 | --- | --- | --- | --- |

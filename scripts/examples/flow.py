@@ -36,14 +36,18 @@ class Flow:
     fixture: str = ""
 
 
+API_WEBHOOK = Request("api", WEBHOOK, 200)
+REMOTE_WORKER_CHECK = Request("api", WEBHOOK + "/remote-check", 200)
+
+
 LOCAL = {
     "daemon-public-webhook": Flow(
         "POST the synthetic payment webhook through the local daemon and Python gateway.",
-        request=Request("api", WEBHOOK, 200),
+        request=API_WEBHOOK,
     ),
     "daemon-service-to-service-call": Flow(
         "Trigger jobs → worker GET /healthz through the local run proxy.",
-        request=Request("api", WEBHOOK + "/remote-check", 200),
+        request=REMOTE_WORKER_CHECK,
     ),
     "workspace-call-private-endpoint": Flow(
         "Invoke the private reconciliation endpoint from the workspace request editor.",
@@ -83,11 +87,11 @@ CLOUD = {
     ),
     "service-to-service-cross-container": Flow(
         "Trigger jobs → worker GET /healthz from the edge container to processing.",
-        request=Request("api", WEBHOOK + "/remote-check", 200),
+        request=REMOTE_WORKER_CHECK,
     ),
     "custom-gateway-webhook": Flow(
         "POST through Python gateway middleware to the jobs webhook; no job is created.",
-        request=Request("api", WEBHOOK, 200),
+        request=API_WEBHOOK,
     ),
     "gateway-relay-cross-container": Flow(
         "POST to an ingress that relays requests to stock on another supervisor.",
@@ -232,18 +236,11 @@ def main():
         parser.error("use local/run or cloud/run")
     local = group == "local"
     flows = LOCAL if local else CLOUD
-    if entry.name == "run":
-        parser.add_argument("flow", nargs="?", metavar="FLOW", help="flow name; see --list")
-    else:
-        if entry.name not in flows:
-            parser.error("unknown flow; use run --list")
-        flow = flows[entry.name]
-        parser.description = flow.summary
-        if flow.fixture:
-            parser.epilog = f"Requires --driver with {flow.fixture}."
-        parser.set_defaults(flow=entry.name)
-    parser.add_argument("--list", action="store_true", help=f"list the {group} flows")
-    parser.add_argument("--driver", help="fixture executable; writes one trace ID per stdout line")
+    parser.add_argument("flow", nargs="?", metavar="FLOW", help="flow name; see --list")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help=f"list the {group} flows")
+    mode.add_argument("--describe", action="store_true", help="describe FLOW without running it")
+    mode.add_argument("--driver", help="fixture executable; writes one trace ID per stdout line")
     args = parser.parse_args()
     if args.list:
         width = max(map(len, flows))
@@ -254,6 +251,11 @@ def main():
     if args.flow not in flows:
         parser.error("choose a flow from this target's --list")
     flow = flows[args.flow]
+    if args.describe:
+        print(flow.summary)
+        if flow.fixture:
+            print(f"Requires --driver with {flow.fixture}.")
+        return 0
     try:
         if args.driver:
             ids = run_command([str(Path(args.driver).resolve()), args.flow], bare=True)
